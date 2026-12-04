@@ -12,16 +12,16 @@ service firebase.storage {
 
     match /families/{familyId}/messages/{fileName} {
       // r1.6.1: fungsi akses Firestore dari Storage WAJIB pakai prefix
-      // `firestore.` (bukan `exists()` polos yang khusus rules Firestore).
-      // `database` = ID database Firestore (default) — dievaluasi server-side.
+      // `firestore.` dan ID database eksplisit `(default)` (bukan `$(database)`
+      // yang tidak terdefinisi di scope Storage Rules).
       function isMember() {
         return request.auth != null
-          && firestore.exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+          && firestore.exists(/databases/(default)/documents/families/$(familyId)/members/$(request.auth.uid));
       }
       // L10 (audit): owner dibaca dari role member doc user sendiri.
       function isOwner() {
         return isMember()
-          && firestore.get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data.role == 'owner';
+          && firestore.get(/databases/(default)/documents/families/$(familyId)/members/$(request.auth.uid)).data.role == 'owner';
       }
       // L10 (audit): objek FOTO harus benar-benar meng-back dokumen pesan yang
       // ada. Penamaan klien (FirestoreSyncManager.uploadMessageImage):
@@ -35,7 +35,7 @@ service firebase.storage {
       // ruang aman tanpa memicu quota tak wajar.
       allow read: if isMember()
         && fileName.matches('^[A-Za-z0-9_-]+[.]jpg$')
-        && firestore.exists(/databases/$(database)/documents/families/$(familyId)/messages/$(fileName.replace('[.]jpg$', '')));
+        && firestore.exists(/databases/(default)/documents/families/$(familyId)/messages/$(fileName.replace('[.]jpg$', '')));
       // Hanya CREATE — path deterministik (upload ulang = create idempoten),
       // tidak ada `allow update` supaya objek tidak bisa ditimpa paksa.
       // Catatan: klien mengunggah foto SEBELUM menulis doc pesan (path imageUrl

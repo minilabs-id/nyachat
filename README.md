@@ -1,58 +1,41 @@
-# 💬 Nyachat
+# NyaChat
 
-[![Build APK](https://github.com/ngodingsendiri/nyachat/actions/workflows/build-apk.yml/badge.svg)](https://github.com/ngodingsendiri/nyachat/actions/workflows/build-apk.yml)
-![Versi](https://img.shields.io/badge/versi-r1.7.0-brightgreen)
-![Platform](https://img.shields.io/badge/platform-Android%207.0%2B-blue)
+**Nyatat keuangan cukup dengan Chat** — aplikasi pencatatan keuangan pribadi dan keluarga berbasis chat, ditulis ulang sebagai aplikasi web **React + TypeScript + Vite + Tailwind CSS**.
 
-**Nyachat** adalah aplikasi Android pencatat keuangan keluarga/kelompok yang bekerja lewat **percakapan chat** — seperti WhatsApp, tapi otomatis mencatat uang.
+## Fitur Utama
 
-Cukup ketik pesan biasa:
+- **Diskusi (Chat Keuangan)**:
+  - Catat transaksi langsung lewat bahasa alami Indonesia (`Makan siang 25.000`, multi-transaksi dalam satu pesan, tanggal relatif seperti `kemarin` atau `lusa`).
+  - Deteksi otomatis berbasis parser heuristik lokal dan opsi **AI BYOK** (Gemini / OpenRouter) termasuk pembacaan foto struk/nota.
+  - Balas pesan (reply quote), edit/hapus dengan **Urungkan** (Undo), salin teks, lampiran foto/PDF, status centang baca, dan **Tanya AI (`✨`)** langsung di ruang diskusi.
+- **Rekap Keuangan**:
+  - Ringkasan Pemasukan, Pengeluaran, dan Saldo per bulan dengan stepper bulan.
+  - Grafik donat SVG 7 kategori teratas + `Lainnya` lengkap dengan perbandingan bulan lalu (MoM).
+  - Wawasan Mingguan otomatis serta dialog laporan **Audit Keuangan** dan **Analisis Bulanan**.
+  - Tambah, edit, hapus, dan filter transaksi berdasarkan tipe maupun kategori.
+- **Workspace Bersama (PIN 8 Digit)**:
+  - Buat workspace baru atau gabung dengan PIN 8 digit, lengkap dengan proteksi rate-limit percobaan PIN (`PinAttemptLimiter`), persetujuan anggota oleh pemilik, perubahan peran (`Pemilik` / `Anggota`), label anggota, dan sinkronisasi antar-tab melalui `BroadcastChannel`.
+- **Keamanan, Backup & Ekspor**:
+  - Ekspor rekapan ke **CSV** (pemisah titik koma `;` siap Excel Indonesia).
+  - Ekspor & pulihkan **Backup JSON** standar atau terenkripsi **AES-256-GCM** (derivasi kunci PBKDF2-HMAC-SHA256 600.000 iterasi di browser melalui Web Crypto API).
+  - Mode Gelap / Terang dan konfigurasi kunci API lokal.
 
-- 💸 *"beli kopi 20rb"* → tercatat sebagai pengeluaran
-- 💰 *"gaji masuk 5 juta"* → tercatat sebagai pemasukan
+## Menjalankan Secara Lokal
 
-AI mendeteksi transaksi, nominal, dan kategorinya dari obrolan sehari-hari — lalu semuanya tampil dalam rekap visual yang rapi.
+```bash
+npm install
+npm run dev
+```
 
-## ✨ Fitur
+Aplikasi berjalan di `http://localhost:3000`.
 
-- 💬 **Catat lewat chat** — AI membaca pesan biasa & mencatat transaksi otomatis
-- 🔐 **End-to-End Terenkripsi** — pesan & transaksi terenkripsi di server; hanya perangkat Anda yang punya kuncinya
-- 💨 **Chat ephemeral** — pesan terhapus otomatis setelah semua perangkat membacanya (TTL 90 hari)
-- 📷 **Foto nota** — lampirkan struk belanja, AI vision membacanya; foto terkompresi & tersinkron antar perangkat
-- 📊 **Rekap visual** — saldo, diagram donat per kategori, progres anggaran
-- 🤖 **Analisis AI** — evaluasi arus kas + rekomendasi hemat
-- 🔄 **Workspace bersama** — beberapa perangkat tersinkron via PIN
-- ☁️ **Backup Drive** — cadangan terenkripsi, otomatis tiap 24 jam
-- 📤 **Export CSV** — buka di Excel / Google Sheets
-- 🔒 **Offline-first** — data tersimpan di perangkat; AI pakai key Anda sendiri (BYOK)
+### Skrip Lainnya
 
-## 📥 Install
+- `npm run build` — membangun bundel produksi di `dist/`
+- `npm run lint` — menjalankan ESLint pada `src/`
+- `npm run typecheck` — memeriksa tipe TypeScript (`tsc --noEmit`)
+- `npm run lint:rules` — memvalidasi `firestore.rules`
 
-Unduh APK terbaru dari **GitHub Releases**:
+## Arsitektur Web vs Versi Android Asli
 
-**⬇️ [Nyachat r1.7.0 — Download](https://github.com/ngodingsendiri/nyachat/releases/latest)**
-
-1. Unduh `app-debug.apk` (atau `app-release.apk`) di HP.
-2. Buka file → izinkan **"Instal dari sumber tidak dikenal"**.
-3. Login dengan Google, buat PIN, dan mulai catat. ✨
-
-> Aplikasi langsung jalan **tanpa API key** (mode offline). Mau AI lebih pintar?
-> Tambahkan key Anda sendiri di **Pengaturan → Kunci API** (OpenRouter atau Gemini).
-
-## 🧱 Teknologi
-
-Kotlin · Jetpack Compose (Material 3) · Room · Firebase (Auth, Firestore) · OKHttp · Gradle/AGP modern. Tanpa server sendiri — data di perangkat, AI BYOK.
-
-## 📚 Dokumentasi
-
-| Dokumen | Isi |
-|---|---|
-| [📜 Changelog](CHANGELOG.md) | Riwayat perubahan per versi |
-| [🔐 Kebijakan Privasi](PRIVACY_POLICY.md) | Data yang dikumpulkan & cara dipakai |
-| [🛠️ Panduan Developer](docs/DEVELOPER.md) | Setup Firebase/SHA-1, build, CI, testing, arsitektur |
-| [🏪 Checklist Play Store](docs/PLAY_STORE_CHECKLIST.md) | Langkah rilis ke Google Play |
-| [🔒 Enkripsi Backup](docs/backup-encryption.md) | Detail teknis enkripsi backup Drive |
-
----
-
-Dibuat dengan ❤️ oleh [@ngodingsendiri](https://github.com/ngodingsendiri)
+Versi web ini menyimpan data workspace, pesan, transaksi, dan kunci API secara lokal di `localStorage` dengan sinkronisasi lintas-tab (`BroadcastChannel`) dan Web Crypto API untuk enkripsi backup. Integrasi yang bergantung pada layanan native Android (Google Play Billing untuk upgrade Pro, Google Drive AppData, Room SQLite, serta Firebase Cloud Messaging) diadaptasi menjadi alur lokal/ekspor berkas dan placeholder UI.

@@ -106,13 +106,14 @@ jobs:
           path: app/src/test/snapshots/
           if-no-files-found: error
 
-      # Lint Firebase Security Rules (firestore.rules) tanpa emulator — pakai
-      # plugin resmi Firebase (@firebase/eslint-plugin-security-rules). Config
-      # ada di eslint.config.mjs; menolak rules yang membuka read/write publik.
-      - name: Lint Firestore rules
+      # Lint & uji Security Rules (emulator) + Cloud Functions.
+      - name: Lint & test rules + Cloud Functions
         run: |
           npm ci
           npm run lint:rules
+          npm run test:rules
+          npm --prefix functions run check
+          npm --prefix functions test
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon

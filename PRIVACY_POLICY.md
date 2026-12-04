@@ -1,6 +1,6 @@
 # Kebijakan Privasi — Nyachat
 
-Terakhir diperbarui: 18 Agustus 2026
+Terakhir diperbarui: 3 Desember 2026
 
 Kebijakan privasi ini menjelaskan bagaimana aplikasi **Nyachat** ("aplikasi", "kami")
 mengumpulkan, menggunakan, dan melindungi data Anda. Dengan menggunakan aplikasi ini,
@@ -40,17 +40,20 @@ Data digunakan untuk:
   akun Google dan aturan keamanan Firestore.
   Sinkronisasi memakai **last-writer-wins deterministik berbasis server timestamp**
   (`FieldValue.serverTimestamp()`) — immune terhadap selisih jam antar-perangkat.
-- **Cloud (Firebase Storage):** Foto lampiran diunggah ke Storage (dalam bentuk
-  terkompresi) supaya bisa diterima anggota workspace lain; foto dihapus saat pesan
-  terkait terhapus. Akses dibatasi hanya untuk anggota workspace itu.
+- **Cloud (Firebase Storage):** Foto lampiran nota diunggah ke Storage dalam bentuk
+  terkompresi dan **terenkripsi end-to-end (AES-GCM)** (sejak r1.7.0) agar dapat
+  diunduh anggota workspace lain; foto dihapus otomatis dari Storage saat semua
+  perangkat mengonfirmasi penerimaan atau saat pesan dihapus. Lampiran PDF tetap
+  tersimpan lokal di perangkat saja.
 - **End-to-End Encryption:** Sejak versi r1.7.0, pesan dan transaksi baru **dienkripsi
   di perangkat Anda** sebelum dikirim ke server. Server hanya menyimpan ciphertext —
   isi chat tidak dapat dibaca oleh siapa pun tanpa kunci yang disimpan di perangkat
   anggota workspace. Pesan lama (dibuat sebelum r1.7.0) tetap tersimpan dalam bentuk
   yang sama seperti saat dibuat.
 - **Chat ephemeral:** Pesan r1.7.0 **dihapus otomatis** setelah semua perangkat
-  menandai pesan sebagai dibaca, dengan batas waktu maksimum 90 hari — server tidak
-  menyimpan pesan tanpa batas waktu.
+  menandai pesan sebagai dibaca/diterima, dengan batas waktu maksimum 90 hari —
+  server tidak menyimpan isi pesan tanpa batas waktu. Marker tanda baca (`receipts`)
+  dihapus setelah seluruh penerima membaca pesan atau maksimal 14 hari.
 - **Google Drive:** Jika Anda memilih backup ke Google Drive, salinan data chat dan
   transaksi disimpan di akun Google Drive Anda.
   Auto-backup harian sekarang jalan walau enkripsi aktif — pakai passphrase otomatis
@@ -62,23 +65,30 @@ Anda masuk menggunakan akun Google (melalui Credential Manager / Firebase Authen
 Kami menyimpan nama tampilan dan alamat email untuk identifikasi di dalam workspace, dan
 menggunakannya sebagai syarat akses ke cloud. Kami tidak memposting ke akun Anda tanpa izin.
 
-## 5. Pemrosesan AI (Bring Your Own Key)
+## 5. Pemrosesan AI (BYOK & Relay Server)
 
-Fitur kecerdasan buatan (AI) menggunakan **kunci API Anda sendiri** (BYOK — "bawa kunci
-sendiri") atau kunci yang Anda masukkan di menu Pengaturan untuk penyedia:
-- **Google Gemini** (Google AI / Generative Language API), dan
-- **OpenRouter**.
+Fitur kecerdasan buatan (AI) mendukung dua mode berikut:
+1. **BYOK ("Bring Your Own Key")** — jika Anda memasukkan kunci API sendiri di menu
+   Pengaturan untuk **Google Gemini** atau **OpenRouter**, kunci tersebut disimpan hanya
+   di perangkat Anda (Android Keystore) dan permintaan dikirim langsung dari perangkat
+   Anda ke penyedia AI pilihan Anda.
+2. **Relay AI Server (opsional / fallback tanpa kunci BYOK)** — jika Anda tidak mengisi
+   kunci API sendiri, permintaan pemrosesan pesan/foto nota diteruskan melalui layanan
+   backend **Firebase Cloud Functions (`aiComplete`)** milik aplikasi ke penyedia AI
+   pihak ketiga (OpenRouter / Google Gemini) menggunakan kunci server. Server hanya
+   meneruskan permintaan secara sementara untuk menghasilkan respons, menerapkan pembatasan
+   laju (`rateLimits`), dan **tidak mencatat isi pesan maupun nominal keuangan ke log**.
+3. **Heuristik offline lokal** — jika Anda offline atau penyedia AI tidak tersedia,
+   deteksi transaksi berjalan sepenuhnya secara lokal di perangkat tanpa mengirim data
+   ke jaringan.
 
-- Kunci Anda **tersimpan hanya di perangkat Anda** dan dikirim langsung ke penyedia
-  tersebut saat pemrosesan.
-- Saat Anda menyediakan kunci sendiri, pemrosesan pesan Anda tunduk pada **Ketentuan dan
-  Kebijakan Privasi dari penyedia tersebut** (Google AI, OpenRouter, dan model-model yang
-  dipilih di dalamnya).
-- Aplikasi ini menghasilkan laporan/parsing dengan mengirim isi pesan Anda ke penyedia AI.
-  Sebaiknya jangan menulis informasi pribadi sensitif (nomor identitas, data kesehatan,
-  data anak di bawah umur) di dalam pesan.
+- Pemrosesan melalui penyedia AI pihak ketiga tunduk pada **Ketentuan dan Kebijakan Privasi
+  Google AI dan OpenRouter**.
+- Aplikasi ini menghasilkan laporan/parsing dengan mengirim isi pesan atau foto nota Anda
+  ke penyedia AI saat fitur AI digunakan. Sebaiknya jangan menulis informasi pribadi sensitif
+  (nomor identitas, data kesehatan, data anak di bawah umur) di dalam pesan.
 - **Transparansi asal deteksi:** badge transaksi di chat menampilkan label **"AI"** (diproses
-  Gemini/OpenRouter) atau **"heuristik"** (mesin aturan lokal/offline fallback) — Anda
+  Gemini/OpenRouter/relay) atau **"heuristik"** (mesin aturan lokal/offline fallback) — Anda
   selalu tahu nilai diproses mesin mana.
 
 ## 6. Izin yang Digunakan

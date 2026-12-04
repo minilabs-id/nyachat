@@ -1,12 +1,18 @@
 # Checklist Rilis ke Google Play (Nyachat)
 
-Checklist langkah demi langkah untuk mengirim **Nyachat** (r1.5.0 / versionCode 30)
+Checklist langkah demi langkah untuk mengirim **Nyachat** (`r1.7.4+`)
 ke Google Play Console. Dibuat untuk memastikan tidak ada item yang terlewat.
 
 ---
 
 ## 1. Prasyarat Build (AAB)
 
+> ⚠️ **BLOKER KEBIJAKAN GOOGLE PLAY (`REQUEST_INSTALL_PACKAGES`):**
+> Google Play melarang keras izin `REQUEST_INSTALL_PACKAGES` untuk mekanisme
+> *self-update* APK eksternal. Sebelum mengunggah AAB ke Play Store, pastikan
+> varian/flavor Play Store menghapus izin `REQUEST_INSTALL_PACKAGES` dan
+> `GitHubUpdateChecker` (gunakan Google Play In-App Updates API).
+>
 > AAB (Android App Bundle) release dibuat otomatis oleh GitHub Actions **hanya jika**
 > secrets keystore diset di repo (`Settings → Secrets and variables → Actions`):
 >
@@ -16,12 +22,12 @@ ke Google Play Console. Dibuat untuk memastikan tidak ada item yang terlewat.
 > | `KEYSTORE_PASSWORD` | password keystore |
 > | `KEY_PASSWORD` | password key alias `upload` |
 >
-> *Sejak P1, secret `OPENROUTER_API_KEY` tidak lagi dipakai — tidak ada API key AI yang dibakar ke APK (murni BYOK).*
+> *Untuk build release r1.7.4+ dengan verifikasi APK update GitHub, sertakan juga `-PapkCertSha256=<fingerprint>`.*
 
 1. Pastikan semua secret di atas tersedia (khususnya keystore upload).
 2. Buka tab **Actions → Build APK**.
-3. Jalankan build (Workflow dispatch), atau `push` tag `r*` (r1.2.0, ...).
-4. Unduh artifact **`Nyachat-r1.5.0-release-aab`** → file `app-release.aab`.
+3. Jalankan build (Workflow dispatch), atau `push` tag `r*` (r1.7.4, ...).
+4. Unduh artifact **`Nyachat-rX.Y.Z-release-aab`** → file `app-release.aab`.
    - Artifact debug (`...-debug.apk`) & release APK juga dibuat.
 5. *(Opsional lokal)* `./gradlew :app:bundleRelease` — butuh `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`.
 
@@ -89,13 +95,18 @@ Screenshot wajib (ukuran), sangat disarankan di perangkat nyata:
 
 Formulir "Data safety" di Console → **Kebijakan → Data safety & content rating**.
 
-- **Data dikumpulkan**: sebagian data *tidak*dikumpulkan/dikirim; sebagian disimpan
-  di perangkat; header pembayaran tidak ada. Kelompokkan sesuai formulir.
-- **Data personal yang valid diminta**: akun Google. Data dikirim **hanya** ke
-  Firestore milik app untuk sinkronisasi antar perangkat workspace.
+- **Data dikumpulkan**: sebagian data diproses di perangkat; pesan dan transaksi
+  terenkripsi E2EE + foto nota terenkripsi disinkronkan sementara ke Firebase
+  (Firestore & Storage) untuk anggota workspace hingga diterima semua perangkat.
+- **Data personal yang valid diminta**: akun Google (nama, email, foto profil).
+- **Pemrosesan AI**: bila user memakai AI tanpa kunci BYOK, teks/foto nota
+  diteruskan sementara melalui Firebase Cloud Function (`aiComplete`) ke penyedia
+  AI pihak ketiga (OpenRouter / Google Gemini). Pastikan ini dicantumkan di Data Safety.
 - **Content rating**: isi kuesioner (app untuk umum / semua usia; tidak ada konten
   dewasa, kekerasan, atau judi).
-- **Target audience**: Keluarga umum (16+ atau Semua). Tidak ada pembelian maupun iklan.
+- **Target audience & monetisasi**: Keluarga umum (16+ atau Semua). Tidak ada iklan;
+  bila mengaktifkan paket **Pro (6 anggota)** di Play Store, hubungkan Google Play
+  Billing + verifikasi server `entitlements/{uid}` terlebih dahulu.
 
 > Setiap perubahan alur AI/analisis/data yang menyangkut pengumpulan data harus
 > dicek ulang di formulir Data safety sebelum update besar.
@@ -133,15 +144,17 @@ Formulir "Data safety" di Console → **Kebijakan → Data safety & content rati
 
 ---
 
-## 8. Firestore Rules (TIDAK boleh terlewat!)
+## 8. Backend Firebase (Functions, Rules, Indexes, Storage & TTL — TIDAK boleh terlewat!)
 
-Rules keanggotaan baru **wajib di-deploy** setelah atau sebelum rilis ini, kalau
-tidak data hanya bisa diakses bagian lama:
+Rules, index `collectionGroup`, rules Storage, dan Cloud Functions terbaru **wajib
+di-deploy** sebelum atau bersamaan dengan rilis aplikasi:
 ```bash
 firebase auth:login
-firebase deploy --only firestore:rules  # upload firestore.rules
-# atau: paste isi firestore.rules di Console → Firestore → Rules
+firebase deploy --only functions,firestore:rules,firestore:indexes,storage
 ```
+
+Selain itu, di **Firebase Console → Firestore → TTL Policies**, aktifkan kebijakan
+TTL pada field `expireAt` untuk koleksi **`rateLimits`** dan **`pinClaims`**.
 
 **Catatan migrasi**: workspace yang sudah ada sebelumnya — pemilik akan otomatis
 terdaftar ulang (backfill). Anggota non-pemilik harus diminta bergabung lagi oleh

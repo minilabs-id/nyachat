@@ -73,7 +73,16 @@ untuk panduan developer lihat [DEVELOPER.md](./DEVELOPER.md).
     │  • serverUpdatedAt (waktu SERVER, deterministik) — prioritas #1
     │  • fallback editedAt ?: timestamp (waktu lokal, data lama)
     │  • cloud lebih tua → DITOLAK (edit lokal menang)
-    │  • lampiran (foto/PDF) TIDAK dikirim cloud → path lokal dipertahankan
+    │  • PDF tetap lokal-only; foto nota (`.jpg`) diunggah TERENKRIPSI ke
+    │    Firebase Storage (`imageUrl`), diunduh+didekripsi ke cache lokal, dan
+    │    path lokal dipertahankan saat merge snapshot
+    │  • INVARIAN KRITIS ACK: `deliveries/{uid}` (pesan ephemeral) WAJIB ditulis
+    │    SETELAH unduhan foto Storage selesai & tersimpan lokal — jika ditulis
+    │    sebelum download selesai, `cleanupDeliveredMessage` bisa menghapus pesan
+    │    & blob `.jpg` di Storage sebelum perangkat sempat mengunduhnya
+    │  • `authorUid` pada `transactions`: WAJIB ditulis saat create agar anggota
+    │    penulis dapat mengurungkan/menghapus transaksinya sendiri tanpa
+    │    `PERMISSION_DENIED` (mencegah ghost transaction lintas perangkat)
     ▼
   Room Flow (allMessages / allTransactions) → dedupeByCloudId (guard)
     ▼
@@ -119,7 +128,7 @@ untuk panduan developer lihat [DEVELOPER.md](./DEVELOPER.md).
 | 3 | **Resolusi konflik deterministik** | `serverUpdatedAt` (waktu Firestore) menang; tie-break ke `editedAt ?: timestamp` — edit bersamaan di 2 perangkat tidak saling menindas acak |
 | 4 | **Indikator jujur** | Snapshot dari cache offline TIDAK dianggap "Tersinkron" — NetworkMonitor memutus (`resolveStatusOnNetworkChange`) |
 | 5 | **Isolasi workspace** | PIN beda = data terpisah; pending op lama dibuang agar tidak ter-replay ke workspace baru |
-| 6 | **Lampiran lokal-only** | Foto/PDF tidak dikirim cloud; path lokal dipertahankan saat merge snapshot |
+| 6 | **Media terenkripsi & PDF lokal** | Foto nota dienkripsi AES-GCM dan diunggah sementara ke Storage hingga semua member ACK (setelah unduhan sukses); PDF tetap lokal-only; path lokal dipertahankan saat merge snapshot |
 
 ## 📁 File Terkait
 

@@ -1,8 +1,12 @@
 {
   "name": "functions",
-  "description": "Nyachat Cloud Functions — notifikasi chat real-time via FCM (FASE 3 item 3.7)",
+  "description": "Nyachat Cloud Functions — AI relay, notifikasi FCM, ephemeral cleanup, PIN & membership atomic gates",
   "private": true,
   "main": "index.js",
+  "scripts": {
+    "check": "node --check index.js",
+    "test": "node --test index.test.js"
+  },
   "engines": {
     "node": "22"
   },

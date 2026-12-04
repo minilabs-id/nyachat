@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Splash screen (2026-08-12): background menyatu dengan tema app light
-         (Theme.kt background = #FBFDF9) supaya cold start tidak tampil kosong
-         lalu "melompat" ke UI. Dark mode splash di-handle values-night. -->
-    <color name="splash_background">#FBFDF9</color>
-</resources>

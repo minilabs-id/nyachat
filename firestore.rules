@@ -53,18 +53,32 @@ service cloud.firestore {
     match /families/{familyId} {
       allow read: if signedInGoogle() && (isMember(familyId) || isOwner(familyId));
       allow create: if signedInGoogle()
+        && familyId.matches('^[0-9]{8}$')
         && request.resource.data.ownerId == request.auth.uid
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 100))
         && request.resource.data.claimToken is string
         && exists(/databases/$(database)/documents/pinClaims/$(familyId))
         && get(/databases/$(database)/documents/pinClaims/$(familyId)).data.uid == request.auth.uid
         && get(/databases/$(database)/documents/pinClaims/$(familyId)).data.token == request.resource.data.claimToken
         && get(/databases/$(database)/documents/pinClaims/$(familyId)).data.expiresAt > request.time;
       // AUDIT H3: update doc keluarga dibatasi HANYA field 'name' (rename workspace).
-      // 'plan' adalah SERVER-AUTHORITATIVE — hanya diubah lewat callable
-      // `setWorkspacePlan`, bukan lewat write klien langsung ke dokumen ini.
+      // 'plan' dan 'activeInviteCode' adalah SERVER-AUTHORITATIVE — hanya diubah
+      // lewat callable Cloud Function, bukan lewat write klien langsung.
       allow update: if signedInGoogle() && isOwner(familyId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 100));
       allow delete: if signedInGoogle() && isOwner(familyId);
+    }
+
+    // FASE 2.1: pemetaan kode undangan ke workspaceId (UUID permanen atau PIN legacy).
+    // Klien TIDAK boleh baca/tulis langsung (anti-enumerasi kode undangan); semua
+    // resolusi & rotasi kode berjalan via Cloud Function (resolveAndRequestJoin,
+    // rotateWorkspaceInvite, createWorkspace).
+    match /invites/{inviteCode} {
+      allow read, write: if false;
     }
 
     // Daftar anggota. Bisa dibaca oleh sesama anggota (atau diri sendiri saat
@@ -77,8 +91,10 @@ service cloud.firestore {
       // dokumen — mencegah doc member "mentok" di path uid A tapi berisi uid B.
       allow create: if signedInGoogle()
         && request.resource.data.uid == uid
+        && request.resource.data.role in ['owner', 'member']
         && (isOwner(familyId)
             || (request.auth.uid == uid
+                && request.resource.data.role == 'owner'
                 && get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid));
       // 3.7: selain owner, setiap anggota boleh meng-update HANYA field fcmToken
       // miliknya sendiri — sinkronisasi token FCM untuk notifikasi chat real-time.
@@ -99,6 +115,9 @@ service cloud.firestore {
       //     Transfer kepemilikan tetap bisa: owner A promote B, lalu B demote A.
       allow update: if signedInGoogle() && ((isOwner(familyId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'label'])
+            && request.resource.data.role in ['owner', 'member']
+            && (!('label' in request.resource.data)
+                || (request.resource.data.label is string && request.resource.data.label.size() <= 80))
             && !(uid == request.auth.uid
                  && resource.data.role == 'owner'
                  && request.resource.data.role == 'member'))
@@ -106,9 +125,10 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken', 'avatarBytes', 'avatarVersion', 'name', 'label', 'photoUrl', 'lastActiveAt', 'e2eePubKey', 'e2eeKeyVersion'])
             // r1.4.0 (avatar foto): photoUrl boleh di-update diri sendiri —
             // URL foto Google disegarkan saat connect/rename.
-            // Guard: avatarBytes boleh tidak ada (update hanya fcmToken) —
+            // Guard: avatarBytes boleh tidak ada atau null (reset avatar) —
             // jangan panggil .size() pada field null (error evaluasi rules).
             && (!('avatarBytes' in request.resource.data)
+                || request.resource.data.avatarBytes == null
                 || request.resource.data.avatarBytes.size() <= 100000)
             // r1.6.0 (presence): lastActiveAt wajib ditulis via server timestamp
             // (heartbeat memakai FieldValue.serverTimestamp) — klien tidak bisa
@@ -203,8 +223,11 @@ service cloud.firestore {
       allow update: if signedInGoogle()
         && (isOwner(familyId)
             || (request.auth.uid == uid
+                && request.resource.data.uid == uid
+                && !('status' in request.resource.data.diff(resource.data).affectedKeys())
                 && request.resource.data.requestedAt is number
                 && resource.data.requestedAt is number
+                && request.resource.data.requestedAt <= request.time.toMillis() + 60000
                 && request.resource.data.requestedAt >= resource.data.requestedAt + 300000));
       allow delete: if signedInGoogle() && (request.auth.uid == uid || isOwner(familyId));
       allow read: if signedInGoogle() && (request.auth.uid == uid || isOwner(familyId));
@@ -238,7 +261,8 @@ service cloud.firestore {
       //   - 0 / absen (legacy plaintext): pemeriksaan lama (messageText).
       // Klien lama (pra r1.7.0) tidak menulis msgVersion → dianggap 0.
       function validEncryptedMessage() {
-        return request.resource.data.msgVersion == 1
+        return 'msgVersion' in request.resource.data
+          && request.resource.data.msgVersion == 1
           && request.resource.data.enc is string
           && request.resource.data.enc.size() > 0
           && request.resource.data.enc.size() <= 600000;
@@ -258,6 +282,7 @@ service cloud.firestore {
         && request.resource.data.sender is string
         && request.resource.data.sender.size() > 0
         && request.resource.data.timestamp is number
+        && request.resource.data.timestamp <= request.time.toMillis() + 300000
         && (validEncryptedMessage() || validPlaintextMessage())
         && (!('senderUid' in request.resource.data)
             || request.resource.data.senderUid == request.auth.uid)
@@ -291,19 +316,26 @@ service cloud.firestore {
             || isOwner(familyId));
     }
 
-    // r1.7.0 (E2EE) — ACK "sudah diterima" untuk chat ephemeral:
-    // `families/{familyId}/messages/{docId}/deliveries/{uid}`. Setiap perangkat
-    // menulis doc miliknya SENDIRI (uid == request.auth.uid) dengan server
-    // timestamp; semua anggota boleh membaca (dipakai UI centang ✓✓). Cloud
-    // function `cleanupDeliveredMessage` (admin SDK, bypass rules) menghapus
-    // pesan begitu semua member menulis ACK.
-    match /families/{familyId}/messages/{docId}/deliveries/{uid} {
+    // r1.7.0 (E2EE) + FASE 2.2 (multi-device) — ACK "sudah diterima" untuk chat ephemeral:
+    // Mendukung ID legacy `{uid}` maupun ID per-perangkat `{uid}_{deviceId}`.
+    // Setiap perangkat menulis ACK miliknya sendiri dengan server timestamp.
+    match /families/{familyId}/messages/{docId}/deliveries/{deliveryId} {
       allow read: if signedInGoogle() && isMember(familyId);
+      function isOwnDeliveryId() {
+        return deliveryId == request.auth.uid
+          || (request.resource.data.uid == request.auth.uid
+              && request.resource.data.deviceId is string
+              && request.resource.data.deviceId.matches('^[A-Za-z0-9_-]{8,64}$')
+              && deliveryId == request.auth.uid + '_' + request.resource.data.deviceId);
+      }
       allow create, update: if signedInGoogle() && isMember(familyId)
-        && request.auth.uid == uid
+        && isOwnDeliveryId()
+        && (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid)
         && request.resource.data.deliveredAt is timestamp;
       // L11 (audit): hapus ACK juga harus masih jadi anggota workspace.
-      allow delete: if signedInGoogle() && isMember(familyId) && request.auth.uid == uid;
+      allow delete: if signedInGoogle() && isMember(familyId)
+        && (deliveryId == request.auth.uid
+            || ('uid' in resource.data && resource.data.uid == request.auth.uid));
     }
 
     // r1.7.0 (E2EE) — marker aktivasi: `families/{familyId}/e2ee/e2ee`.
@@ -333,26 +365,76 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // r1.7.0 (E2EE) — grup key yang di-wrap per perangkat:
-    // `families/{familyId}/e2eeKeys/{uid}` berisi `e2eeKeyBytes` (EciesWrap).
-    // AUDIT H1: write diikat ke penulis (uid == request.auth.uid) atau owner,
-    // beserta e2eeKeyVersion non-negatif yang MONOTONIS (naik/tetap). Pembatasan
-    // sisi klien saja TIDAK cukup — klien nakal bisa menimpa wrap perangkat lain.
-    match /families/{familyId}/e2eeKeys/{uid} {
+    // FASE 2.2 — registri perangkat per anggota (`{uid}_{deviceId}`).
+    // Setiap perangkat mendaftarkan public key X25519 + heartbeat `lastActiveAt`
+    // agar server menunggu ACK semua perangkat aktif anggota sebelum menghapus pesan.
+    match /families/{familyId}/devices/{deviceKey} {
       allow read: if signedInGoogle() && isMember(familyId);
+      allow create: if signedInGoogle() && isMember(familyId)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.deviceId is string
+        && request.resource.data.deviceId.matches('^[A-Za-z0-9_-]{8,64}$')
+        && deviceKey == request.auth.uid + '_' + request.resource.data.deviceId
+        && request.resource.data.e2eePubKey is string
+        && request.resource.data.e2eePubKey.size() > 0
+        && request.resource.data.e2eePubKey.size() <= 2048
+        && request.resource.data.e2eeKeyVersion is int
+        && request.resource.data.e2eeKeyVersion >= 0
+        && request.resource.data.lastActiveAt == request.time
+        && (!('fcmToken' in request.resource.data)
+            || request.resource.data.fcmToken == null
+            || (request.resource.data.fcmToken is string && request.resource.data.fcmToken.size() <= 512));
+      allow update: if signedInGoogle() && isMember(familyId)
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.deviceId == resource.data.deviceId
+        && deviceKey == request.auth.uid + '_' + resource.data.deviceId
+        && request.resource.data.e2eePubKey is string
+        && request.resource.data.e2eePubKey.size() > 0
+        && request.resource.data.e2eePubKey.size() <= 2048
+        && request.resource.data.e2eeKeyVersion is int
+        && request.resource.data.e2eeKeyVersion >= resource.data.e2eeKeyVersion
+        && (!('lastActiveAt' in request.resource.data.diff(resource.data).affectedKeys())
+            || request.resource.data.lastActiveAt == request.time)
+        && (!('fcmToken' in request.resource.data)
+            || request.resource.data.fcmToken == null
+            || (request.resource.data.fcmToken is string && request.resource.data.fcmToken.size() <= 512));
+      allow delete: if signedInGoogle() && isMember(familyId)
+        && (resource.data.uid == request.auth.uid || isOwner(familyId));
+    }
+
+    // r1.7.0 (E2EE) + FASE 2.2 — grup key yang di-wrap per anggota atau per perangkat:
+    // Mendukung ID legacy `{uid}` maupun per-perangkat `{uid}_{deviceId}`.
+    // AUDIT H1: write diikat ke pemilik kunci atau owner workspace dengan
+    // `e2eeKeyVersion` monotonis (naik/tetap).
+    match /families/{familyId}/e2eeKeys/{keyId} {
+      allow read: if signedInGoogle() && isMember(familyId);
+      function validDeviceKeyTarget() {
+        return ('uid' in request.resource.data && 'deviceId' in request.resource.data)
+          ? (request.resource.data.uid is string
+              && request.resource.data.deviceId is string
+              && request.resource.data.deviceId.matches('^[A-Za-z0-9_-]{8,64}$')
+              && keyId == request.resource.data.uid + '_' + request.resource.data.deviceId
+              && (request.resource.data.uid == request.auth.uid || isOwner(familyId)))
+          : ((keyId == request.auth.uid || isOwner(familyId))
+              && (!('uid' in request.resource.data) || request.resource.data.uid == keyId));
+      }
       allow create, update: if signedInGoogle() && isMember(familyId)
-        && (uid == request.auth.uid || isOwner(familyId))
+        && validDeviceKeyTarget()
         && request.resource.data.e2eeKeyBytes is string
         && request.resource.data.e2eeKeyBytes.size() > 0
         && request.resource.data.e2eeKeyBytes.size() <= 5000
         && request.resource.data.e2eeKeyVersion is int
         && request.resource.data.e2eeKeyVersion >= 0
+        && (!('keyEpoch' in request.resource.data)
+            || (request.resource.data.keyEpoch is int && request.resource.data.keyEpoch >= 0))
         && (resource == null
             || request.resource.data.e2eeKeyVersion >= resource.data.e2eeKeyVersion);
-      // AUDIT H1: izinkan hapus wrap usang oleh owner atau pemiliknya sendiri
-      // (self) — stale wrap perlu bisa dibersihkan saat kunci di-regenerasi.
+      // AUDIT H1: izinkan hapus wrap usang oleh owner atau pemiliknya sendiri.
       allow delete: if signedInGoogle() && isMember(familyId)
-        && (uid == request.auth.uid || isOwner(familyId));
+        && (keyId == request.auth.uid
+            || ('uid' in resource.data && resource.data.uid == request.auth.uid)
+            || isOwner(familyId));
     }
 
     // r1.7.1 (tanda terima/baca) — marker ringan per pesan terenkripsi:
@@ -368,23 +450,38 @@ service cloud.firestore {
       // tiap write hanya boleh menambah PALING BANYAK satu uid (arrayUnion).
       allow create, update: if signedInGoogle() && isMember(familyId)
         && request.resource.data.deliveredBy is list
+        && request.resource.data.deliveredBy.size() > 0
         && request.resource.data.deliveredBy.size() <= 100
-        && request.resource.data.deliveredBy.all(x, x is string)
         && request.auth.uid in request.resource.data.deliveredBy
         && (resource == null
-            || (request.resource.data.deliveredBy.hasAll(resource.data.deliveredBy)
-                && request.resource.data.deliveredBy.size() <= resource.data.deliveredBy.size() + 1))
+            ? request.resource.data.deliveredBy == [request.auth.uid]
+            : (request.resource.data.deliveredBy.hasAll(resource.data.deliveredBy)
+                && (request.resource.data.deliveredBy.size() == resource.data.deliveredBy.size()
+                    || (!(request.auth.uid in resource.data.deliveredBy)
+                        && request.resource.data.deliveredBy.size() == resource.data.deliveredBy.size() + 1))))
         // AUDIT M11: writeAck tidak menulis readBy — field boleh ABSEN saat
-        // create/first ACK. Saat ada, tetap tervalidasi grow-only.
+        // create/first ACK. Saat ada, tetap tervalidasi grow-only per uid.
         && (!('readBy' in request.resource.data) || (
             request.resource.data.readBy is list
             && request.resource.data.readBy.size() <= 100
-            && request.resource.data.readBy.all(x, x is string)
-            && (resource == null
-                || (!('readBy' in resource.data) || (
-                    request.resource.data.readBy.hasAll(resource.data.readBy)
-                    && request.resource.data.readBy.size() <= resource.data.readBy.size() + 1)))
-        ));
+            && (resource == null || !('readBy' in resource.data)
+                ? (request.resource.data.readBy.size() == 0
+                    || request.resource.data.readBy == [request.auth.uid])
+                : (request.resource.data.readBy.hasAll(resource.data.readBy)
+                    && (request.resource.data.readBy.size() == resource.data.readBy.size()
+                        || (!(request.auth.uid in resource.data.readBy)
+                            && request.auth.uid in request.resource.data.readBy
+                            && request.resource.data.readBy.size() == resource.data.readBy.size() + 1))))
+        ))
+        && (resource == null
+            ? (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time)
+            : (!('updatedAt' in request.resource.data.diff(resource.data).affectedKeys())
+                || request.resource.data.updatedAt == request.time))
+        && (!('senderUid' in request.resource.data)
+            || (request.resource.data.senderUid is string && request.resource.data.senderUid.size() > 0))
+        && (resource == null
+            || !('senderUid' in resource.data)
+            || request.resource.data.senderUid == resource.data.senderUid);
       allow delete: if false;
     }
 
@@ -396,7 +493,8 @@ service cloud.firestore {
     match /families/{familyId}/transactions/{docId} {
       allow read: if signedInGoogle() && isMember(familyId);
       function validEncryptedTx() {
-        return request.resource.data.msgVersion == 1
+        return 'msgVersion' in request.resource.data
+          && request.resource.data.msgVersion == 1
           && request.resource.data.enc is string
           && request.resource.data.enc.size() > 0
           && request.resource.data.enc.size() <= 600000;
@@ -414,18 +512,115 @@ service cloud.firestore {
       allow create: if signedInGoogle() && isMember(familyId)
         && request.resource.data.cloudId == docId
         && request.resource.data.timestamp is number
+        && request.resource.data.timestamp <= request.time.toMillis() + 300000
+        && (!('authorUid' in request.resource.data)
+            || request.resource.data.authorUid == request.auth.uid)
         && (validEncryptedTx() || validPlaintextTx());
-      // AUDIT M3: update diikat ke penulis bila dokumen membawa `authorUid`,
-      // kalau tidak ada → owner-only. Client saat ini belum menulis `authorUid`,
-      // jadi secara efektif hanya owner yang bisa mengubah transaksi lama.
+      // AUDIT M3 + Ghost Transaction fix: update & delete diikat ke penulis
+      // (`authorUid`) bila ada, atau owner. Dokumen lama tanpa `authorUid`
+      // tetap hanya bisa diubah/dihapus oleh owner; saat klien menulis
+      // `authorUid`, anggota dapat mengurungkan/menghapus transaksinya sendiri
+      // selaras dengan hak hapus pesan sehingga tidak timbul ghost transaction.
       allow update: if signedInGoogle() && isMember(familyId)
         && request.resource.data.cloudId == docId
         && request.resource.data.timestamp is number
         && (validEncryptedTx() || validPlaintextTx())
+        && (!('authorUid' in resource.data)
+            || request.resource.data.authorUid == resource.data.authorUid)
         && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
             || isOwner(familyId));
-      // AUDIT M3: hapus transaksi dibatasi owner (riwayat keuangan sensitif).
-      allow delete: if signedInGoogle() && isMember(familyId) && isOwner(familyId);
+      allow delete: if signedInGoogle() && isMember(familyId)
+        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
+            || isOwner(familyId));
+    }
+
+    // FASE 3.1 — anggaran (budget) per kategori. Mendukung payload E2EE
+    // (`msgVersion == 1` + `enc`) maupun plaintext tervalidasi.
+    match /families/{familyId}/budgets/{categoryKey} {
+      allow read: if signedInGoogle() && isMember(familyId);
+      function validEncryptedBudget() {
+        return 'msgVersion' in request.resource.data
+          && request.resource.data.msgVersion == 1
+          && request.resource.data.enc is string
+          && request.resource.data.enc.size() > 0
+          && request.resource.data.enc.size() <= 100000;
+      }
+      function validPlaintextBudget() {
+        return (!('msgVersion' in request.resource.data)
+            || request.resource.data.msgVersion == 0)
+          && request.resource.data.category is string
+          && request.resource.data.category.size() > 0
+          && request.resource.data.category.size() <= 80
+          && request.resource.data.monthlyLimitAmount is number
+          && request.resource.data.monthlyLimitAmount > 0
+          && request.resource.data.monthlyLimitAmount < 1000000000000
+          && (!('alertThresholdPercent' in request.resource.data)
+              || (request.resource.data.alertThresholdPercent is int
+                  && request.resource.data.alertThresholdPercent >= 1
+                  && request.resource.data.alertThresholdPercent <= 100));
+      }
+      allow create, update: if signedInGoogle() && isMember(familyId)
+        && categoryKey.size() > 0
+        && categoryKey.size() <= 120
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedAt <= request.time.toMillis() + 300000
+        && (!('authorUid' in request.resource.data)
+            || request.resource.data.authorUid == request.auth.uid)
+        && (validEncryptedBudget() || validPlaintextBudget());
+      allow delete: if signedInGoogle() && isMember(familyId);
+    }
+
+    // FASE 3.2 — aturan transaksi berulang (sinkronisasi opsional antar anggota).
+    // Mendukung payload E2EE (`msgVersion == 1` + `enc`) maupun plaintext tervalidasi.
+    match /families/{familyId}/recurringRules/{ruleId} {
+      allow read: if signedInGoogle() && isMember(familyId);
+      function validEncryptedRecurring() {
+        return 'msgVersion' in request.resource.data
+          && request.resource.data.msgVersion == 1
+          && request.resource.data.enc is string
+          && request.resource.data.enc.size() > 0
+          && request.resource.data.enc.size() <= 100000;
+      }
+      function validPlaintextRecurring() {
+        return (!('msgVersion' in request.resource.data)
+            || request.resource.data.msgVersion == 0)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.amount is number
+          && request.resource.data.amount > 0
+          && request.resource.data.amount < 1000000000000
+          && request.resource.data.type in ['PEMASUKAN', 'PENGELUARAN']
+          && request.resource.data.category is string
+          && request.resource.data.category.size() > 0
+          && request.resource.data.category.size() <= 80
+          && request.resource.data.cadence in ['WEEKLY', 'MONTHLY']
+          && request.resource.data.dayOfCycle is int
+          && request.resource.data.dayOfCycle >= 1
+          && request.resource.data.dayOfCycle <= 31
+          && request.resource.data.nextRunAt is number
+          && request.resource.data.autoPost is bool
+          && request.resource.data.isActive is bool;
+      }
+      allow create: if signedInGoogle() && isMember(familyId)
+        && request.resource.data.id == ruleId
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedAt <= request.time.toMillis() + 300000
+        && (!('authorUid' in request.resource.data)
+            || request.resource.data.authorUid == request.auth.uid)
+        && (validEncryptedRecurring() || validPlaintextRecurring());
+      allow update: if signedInGoogle() && isMember(familyId)
+        && request.resource.data.id == ruleId
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedAt <= request.time.toMillis() + 300000
+        && (!('authorUid' in resource.data)
+            || request.resource.data.authorUid == resource.data.authorUid)
+        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
+            || isOwner(familyId))
+        && (validEncryptedRecurring() || validPlaintextRecurring());
+      allow delete: if signedInGoogle() && isMember(familyId)
+        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
+            || isOwner(familyId));
     }
   }
 }

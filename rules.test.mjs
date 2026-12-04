@@ -1,0 +1,320 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp,
+  arrayUnion,
+} from 'firebase/firestore';
+import { ref, uploadBytes, getBytes, deleteObject } from 'firebase/storage';
+
+const PROJECT_ID = 'demo-nyachat-rules';
+const firestoreRules = fs.readFileSync(path.resolve('firestore.rules'), 'utf8');
+const storageRules = fs.readFileSync(path.resolve('storage.rules'), 'utf8');
+
+let testEnv;
+
+function googleCtx(uid) {
+  return testEnv.authenticatedContext(uid, {
+    firebase: { sign_in_provider: 'google.com' },
+  });
+}
+
+test.before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { rules: firestoreRules },
+    storage: { rules: storageRules },
+  });
+});
+
+test.beforeEach(async () => {
+  await testEnv.clearFirestore();
+  await testEnv.clearStorage();
+});
+
+test.after(async () => {
+  await testEnv.cleanup();
+});
+
+test('families.create enforces valid pinClaim and blocks client-side plan escalation', async () => {
+  const ownerCtx = googleCtx('owner1');
+  const db = ownerCtx.firestore();
+  const futureMs = Date.now() + 300_000;
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'pinClaims/12345678'), {
+      uid: 'owner1',
+      token: 'valid-claim-tok',
+      expiresAt: new Date(futureMs),
+    });
+  });
+
+  await assertFails(
+    setDoc(doc(db, 'families/12345678'), {
+      ownerId: 'owner1',
+      plan: 'pro',
+      claimToken: 'valid-claim-tok',
+    })
+  );
+
+  await assertFails(
+    setDoc(doc(db, 'families/12345678'), {
+      ownerId: 'owner1',
+      plan: 'free',
+      claimToken: 'wrong-tok',
+    })
+  );
+
+  await assertSucceeds(
+    setDoc(doc(db, 'families/12345678'), {
+      ownerId: 'owner1',
+      plan: 'free',
+      name: 'Rumah',
+      claimToken: 'valid-claim-tok',
+    })
+  );
+});
+
+test('members rules allow null avatarBytes self-update and block invalid role or owner self-demote', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'families/12345678'), { ownerId: 'owner1', plan: 'free' });
+    await setDoc(doc(adminDb, 'families/12345678/members/owner1'), {
+      uid: 'owner1',
+      role: 'owner',
+      name: 'Owner',
+    });
+    await setDoc(doc(adminDb, 'families/12345678/members/mem1'), {
+      uid: 'mem1',
+      role: 'member',
+      name: 'Member',
+    });
+  });
+
+  const memDb = googleCtx('mem1').firestore();
+  await assertSucceeds(
+    updateDoc(doc(memDb, 'families/12345678/members/mem1'), {
+      avatarBytes: null,
+      lastActiveAt: serverTimestamp(),
+    })
+  );
+
+  const ownerDb = googleCtx('owner1').firestore();
+  await assertFails(
+    updateDoc(doc(ownerDb, 'families/12345678/members/mem1'), {
+      role: 'superadmin',
+    })
+  );
+  await assertFails(
+    updateDoc(doc(ownerDb, 'families/12345678/members/owner1'), {
+      role: 'member',
+    })
+  );
+});
+
+test('transactions delete allows authorUid and owner, denies other members', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'families/12345678'), { ownerId: 'owner1', plan: 'free' });
+    await setDoc(doc(adminDb, 'families/12345678/members/owner1'), { uid: 'owner1', role: 'owner' });
+    await setDoc(doc(adminDb, 'families/12345678/members/mem1'), { uid: 'mem1', role: 'member' });
+    await setDoc(doc(adminDb, 'families/12345678/members/mem2'), { uid: 'mem2', role: 'member' });
+    await setDoc(doc(adminDb, 'families/12345678/transactions/tx1'), {
+      cloudId: 'tx1',
+      authorUid: 'mem1',
+      timestamp: Date.now(),
+      msgVersion: 1,
+      enc: 'ciphertext',
+    });
+    await setDoc(doc(adminDb, 'families/12345678/transactions/tx2'), {
+      cloudId: 'tx2',
+      authorUid: 'mem1',
+      timestamp: Date.now(),
+      msgVersion: 1,
+      enc: 'ciphertext',
+    });
+  });
+
+  await assertFails(deleteDoc(doc(googleCtx('mem2').firestore(), 'families/12345678/transactions/tx1')));
+  await assertSucceeds(deleteDoc(doc(googleCtx('mem1').firestore(), 'families/12345678/transactions/tx1')));
+  await assertSucceeds(deleteDoc(doc(googleCtx('owner1').firestore(), 'families/12345678/transactions/tx2')));
+});
+
+test('receipts require updatedAt == serverTimestamp when updated and grow-only arrays', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'families/12345678/members/u1'), { uid: 'u1', role: 'owner' });
+    await setDoc(doc(adminDb, 'families/12345678/members/u2'), { uid: 'u2', role: 'member' });
+    await setDoc(doc(adminDb, 'families/12345678/receipts/m1'), {
+      deliveredBy: ['u1'],
+      readBy: [],
+      senderUid: 'u1',
+      updatedAt: new Date(Date.now() - 10_000),
+    });
+  });
+
+  const u2Db = googleCtx('u2').firestore();
+  await assertFails(
+    updateDoc(doc(u2Db, 'families/12345678/receipts/m1'), {
+      deliveredBy: ['u2'],
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(u2Db, 'families/12345678/receipts/m1'), {
+      deliveredBy: arrayUnion('u2'),
+      updatedAt: new Date(Date.now() + 60_000),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(u2Db, 'families/12345678/receipts/m1'), {
+      deliveredBy: arrayUnion('u2'),
+      readBy: arrayUnion('u2'),
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+
+test('invites collection blocks direct client reads/writes; Fase 2 multi-device & deliveries enforce uid+deviceId', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'invites/ABCD2345'), { workspaceId: 'ws-uuid-1' });
+    await setDoc(doc(adminDb, 'families/ws-uuid-1/members/u1'), { uid: 'u1', role: 'owner' });
+    await setDoc(doc(adminDb, 'families/ws-uuid-1/messages/m1'), {
+      cloudId: 'm1',
+      sender: 'u1',
+      timestamp: Date.now(),
+      msgVersion: 1,
+      enc: 'cipher',
+    });
+  });
+
+  const u1Db = googleCtx('u1').firestore();
+  await assertFails(getDoc(doc(u1Db, 'invites/ABCD2345')));
+  await assertFails(setDoc(doc(u1Db, 'invites/HACK1234'), { workspaceId: 'ws-uuid-1' }));
+
+  await assertSucceeds(
+    setDoc(doc(u1Db, 'families/ws-uuid-1/devices/u1_device0001'), {
+      uid: 'u1',
+      deviceId: 'device0001',
+      e2eePubKey: 'pub-base64',
+      e2eeKeyVersion: 1,
+      lastActiveAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(u1Db, 'families/ws-uuid-1/devices/u2_device0001'), {
+      uid: 'u2',
+      deviceId: 'device0001',
+      e2eePubKey: 'spoof',
+      e2eeKeyVersion: 1,
+      lastActiveAt: serverTimestamp(),
+    })
+  );
+
+  await assertSucceeds(
+    setDoc(doc(u1Db, 'families/ws-uuid-1/messages/m1/deliveries/u1_device0001'), {
+      uid: 'u1',
+      deviceId: 'device0001',
+      deliveredAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(u1Db, 'families/ws-uuid-1/messages/m1/deliveries/u2_device0001'), {
+      uid: 'u2',
+      deviceId: 'device0001',
+      deliveredAt: serverTimestamp(),
+    })
+  );
+});
+
+test('Fase 3 budgets and recurringRules enforce membership and schema validation', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'families/12345678/members/u1'), { uid: 'u1', role: 'owner' });
+    await setDoc(doc(adminDb, 'families/12345678/members/u2'), { uid: 'u2', role: 'member' });
+  });
+
+  const u1Db = googleCtx('u1').firestore();
+  const outsiderDb = googleCtx('outsider').firestore();
+
+  await assertSucceeds(
+    setDoc(doc(u1Db, 'families/12345678/budgets/makan'), {
+      category: 'Makan',
+      monthlyLimitAmount: 1500000,
+      alertThresholdPercent: 80,
+      updatedAt: Date.now(),
+      authorUid: 'u1',
+    })
+  );
+  await assertFails(
+    setDoc(doc(u1Db, 'families/12345678/budgets/makan'), {
+      category: 'Makan',
+      monthlyLimitAmount: -100,
+      updatedAt: Date.now(),
+    })
+  );
+  await assertFails(getDoc(doc(outsiderDb, 'families/12345678/budgets/makan')));
+
+  await assertSucceeds(
+    setDoc(doc(u1Db, 'families/12345678/recurringRules/rule1'), {
+      id: 'rule1',
+      title: 'Listrik PLN',
+      amount: 350000,
+      type: 'PENGELUARAN',
+      category: 'Tagihan',
+      cadence: 'MONTHLY',
+      dayOfCycle: 5,
+      nextRunAt: Date.now() + 86400000,
+      autoPost: false,
+      isActive: true,
+      updatedAt: Date.now(),
+      authorUid: 'u1',
+    })
+  );
+  await assertFails(deleteDoc(doc(googleCtx('u2').firestore(), 'families/12345678/recurringRules/rule1')));
+});
+
+test('storage.rules denies reading .jpg after backing message document is deleted', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'families/12345678/members/u1'), { uid: 'u1', role: 'owner' });
+    await setDoc(doc(adminDb, 'families/12345678/messages/msg_photo'), {
+      cloudId: 'msg_photo',
+      sender: 'u1',
+      timestamp: Date.now(),
+      msgVersion: 1,
+      enc: 'cipher',
+    });
+  });
+
+  const u1Storage = googleCtx('u1').storage();
+  const fileRef = ref(u1Storage, 'families/12345678/messages/msg_photo.jpg');
+  const bytes = new Uint8Array([1, 2, 3, 4]);
+
+  await assertSucceeds(
+    uploadBytes(fileRef, bytes, {
+      contentType: 'application/octet-stream',
+      customMetadata: { uploaderUid: 'u1' },
+    })
+  );
+  await assertSucceeds(getBytes(fileRef));
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await deleteDoc(doc(ctx.firestore(), 'families/12345678/messages/msg_photo'));
+  });
+
+  await assertFails(getBytes(fileRef));
+  await assertSucceeds(deleteObject(fileRef));
+});

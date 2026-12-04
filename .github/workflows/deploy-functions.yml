@@ -1,8 +1,10 @@
 name: Deploy Cloud Functions
 
-# Deploy otomatis fungsi backend Nyachat (Firebase Cloud Functions):
-#   - aiComplete        (FASE 4: relay AI — key server, auth Firebase)
-#   - notifyChatMessage (notifikasi FCM chat real-time)
+# Deploy otomatis backend Nyachat (Cloud Functions, Firestore rules/indexes, Storage rules):
+#   - aiComplete, notifyChatMessage, cleanupDeliveredMessage, cleanupReceipt,
+#     cleanupDeletedFamily, cleanupOnMemberRemoved, handleJoinRequest,
+#     reservePin, registerPinAttempt, createWorkspace, resolveAndRequestJoin,
+#     rotateWorkspaceInvite, setWorkspacePlan, approveJoinAtomic, leaveWorkspaceAtomic
 #
 # Autentikasi: Workload Identity Federation (tanpa kunci JSON) — pool
 # github-pool + provider github-provider + SA github-actions di proyek
@@ -34,6 +36,9 @@ on:
       - ".github/workflows/deploy-functions.yml"
       - "firebase.json"
       - "firestore.rules"
+      - "firestore.indexes.json"
+      - "storage.rules"
+      - "rules.test.mjs"
       - ".firebaserc"
   workflow_dispatch:
 
@@ -68,6 +73,18 @@ jobs:
         working-directory: functions
         run: npm ci
 
+      - name: Verify functions syntax & unit tests
+        working-directory: functions
+        run: |
+          npm run check
+          npm test
+
+      - name: Lint & test Firestore & Storage rules
+        run: |
+          npm ci
+          npm run lint:rules
+          npm run test:rules
+
       # --- PERUBAHAN DI SINI: Menggunakan Workload Identity (Bebas Kunci JSON) ---
       - name: Authenticate Google Cloud (Firebase)
         uses: google-github-actions/auth@v2
@@ -101,11 +118,8 @@ jobs:
             echo "::notice::GitHub secret GEMINI_API_KEY kosong — dilewati"
           fi
 
-      - name: Deploy functions
-        working-directory: functions
+      - name: Deploy Firebase backend (functions, rules, indexes, storage)
         # --force: (1) skip konfirmasi, (2) otomatis set cleanup policy
-        # artifact repository (tanpa ini deploy berakhir non-zero walaupun
-        # fungsi sukses dibuat -- semua fungsi sudah ada di index.js, jadi
-        # aman). Sekalian deploy firestore.rules (blok receipts r1.7.1) agar
-        # rules ikut ter-rollout otomatis di tiap push main.
-        run: firebase deploy --only functions,firestore:rules --project nyachat-in --force
+        # artifact repository. Jalankan dari root repo agar firebase.json
+        # memetakan firestore.rules, firestore.indexes.json, storage.rules, dan functions.
+        run: firebase deploy --only functions,firestore:rules,firestore:indexes,storage --project nyachat-in --force

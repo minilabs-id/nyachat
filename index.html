@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>NyaChat — Nyatat keuangan cukup dengan Chat</title>
+    <meta
+      name="description"
+      content="Nyatat keuangan cukup dengan Chat — pencatat keuangan kolaboratif berbasis obrolan dengan deteksi transaksi otomatis dan rekap visual."
+    />
+    <meta property="og:title" content="NyaChat" />
+    <meta
+      property="og:description"
+      content="Nyatat keuangan cukup dengan Chat — pencatat keuangan kolaboratif berbasis obrolan dengan deteksi transaksi otomatis dan rekap visual."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('nyachat:is_dark_mode');
+          var dark = saved !== null ? saved === 'true' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-bg text-on-surface antialiased selection:bg-primary/20">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

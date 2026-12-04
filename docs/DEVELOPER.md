@@ -10,6 +10,7 @@ pada **Nyachat**. Untuk pengguna umum lihat [README](../README.md).
 | [STRUCTURE.md](./STRUCTURE.md) | 🗺️ Peta pohon proyek — semua folder & file, statistik, alur singkat |
 | [NAVIGATION.md](./NAVIGATION.md) | 🧭 Peta navigasi antar layar, sheet, dan dialog |
 | [DATA_FLOW.md](./DATA_FLOW.md) | 🔄 Alur data offline-first (Room → Firestore sync → PendingOp) |
+| [ROADMAP_FASE_1_2.md](./ROADMAP_FASE_1_2.md) | 🗺️ Spesifikasi teknis lanjutan Fase 1–3 (SQLCipher, E2EE multi-device, UUID workspace, budget) |
 
 ---
 
@@ -133,13 +134,15 @@ firebase deploy --only functions
 ### Implementasi
 
 - `functions/index.js` → `exports.aiComplete` (onCall): OpenRouter gratis (rotasi
-  7 model) → Gemini; mengembalikan `{ text }` atau `{ text: null }`.
+  7 model, timeout `10s` per model) → Gemini (`gemini-3.5-flash` → fallback
+  `gemini-2.5-flash`, timeout `15s`); mengembalikan `{ text }` atau `{ text: null }`.
 - `app/.../data/remote/RelayAiService.kt` → memanggil callable via Firebase
   Functions SDK (auth otomatis); null-safe saat FirebaseApp belum aktif.
 - `GeminiService.kt` → relay disisipkan setelah OpenRouter/Gemini BYOK gagal,
   sebelum heuristik offline (parse, saran cepat, audit, bulanan, tanya AI).
-- Model "opencode zen" yang sempat diminta tidak ditemukan di katalog OpenRouter
-  (400 model, per 2026-08-10) — daftar model gratis terverifikasi dipakai.
+- `rateLimits/{key}` menyertakan field `expireAt` — **aktifkan Firestore TTL Policy
+  pada field `expireAt` di koleksi `rateLimits` dan `pinClaims`** melalui Firebase
+  Console agar dokumen bucket/klaim kedaluwarsa otomatis bersih.
 
 ### Secrets yang dipakai di CI
 
@@ -147,23 +150,25 @@ firebase deploy --only functions
 |---|---|
 | `OPENROUTER_API_KEY` | Key OpenRouter milik server (relay) — dari GitHub ke Firebase Functions secret |
 | `GEMINI_API_KEY` | Key Gemini milik server (relay) — dari GitHub ke Firebase Functions secret |
-| `FIREBASE_SERVICE_ACCOUNT` | (Deploy fungsi) JSON service account dengan izin `cloudfunctions.admin`, `run.admin`, `secretmanager.admin`, `iam.serviceAccountUser` |
+| `FIREBASE_SERVICE_ACCOUNT` | (Opsi lokal/lama; CI kini memakai Workload Identity Federation) |
 
 > Key AI dipakai di **Cloud Function** (server-side), BUKAN di APK. Aman dari
 > ekstraksi APK.
 
 ### Auto-deploy via GitHub Actions (`deploy-functions.yml`)
 
-Push ke `main` / tag `r*` (atau tombol manual **Run workflow**) otomatis:
+Push ke `main` saat file backend berubah (atau tombol manual **Run workflow**) otomatis:
 
-1. Autentikasi ke Google Cloud via `FIREBASE_SERVICE_ACCOUNT`
-2. Set `OPENROUTER_API_KEY` & `GEMINI_API_KEY` (jika terisi) sebagai Firebase
+1. Menjalankan `npm --prefix functions run check && npm --prefix functions test`
+2. Menjalankan `npm ci && npm run lint:rules` (`firestore.rules` + `storage.rules`)
+3. Autentikasi ke Google Cloud via Workload Identity Federation
+4. Set `OPENROUTER_API_KEY` & `GEMINI_API_KEY` (jika terisi) sebagai Firebase
    Functions secrets (Google Cloud Secret Manager)
-3. Deploy `functions` (`aiComplete` + `notifyChatMessage`) ke project
-   `nyachat-in`
+5. Deploy `functions`, `firestore:rules`, `firestore:indexes`, dan `storage`
+   ke project `nyachat-in`
 
-`.firebaserc` menetapkan project default `nyachat-in` — deploy lokal cukup
-`firebase deploy --only functions` tanpa `--project`.
+`.firebaserc` menetapkan project default `nyachat-in` — deploy lokal dari root repo:
+`firebase deploy --only functions,firestore:rules,firestore:indexes,storage`.
 
 > ⚠️ **Blaze plan**: Cloud Functions TIDAK tersedia di Spark (gratis). Blaze
 > (pay-as-you-go) tetap punya kuota gratis — 2 juta invocations/bulan, 400rb
@@ -211,8 +216,11 @@ Workflow **Build APK** (`.github/workflows/build-apk.yml`) jalan saat push ke
 # Lint Android
 ./gradlew :app:lintDebug
 
-# Lint Firestore rules
-npm ci && npm run lint:rules
+# Lint & uji emulator Firestore + Storage rules
+npm ci && npm run lint:rules && npm run test:rules
+
+# Unit test Cloud Functions (tanpa emulator)
+npm --prefix functions run check && npm --prefix functions test
 ```
 
 > ⚠️ **Roborazzi & font OS**: golden PNG direkam di CI runner (ubuntu + Temurin
@@ -360,3 +368,30 @@ di lokal Windows.
 animasi infinite (indikator `aiSpark` di ChatBubbles) membuat Compose tidak
 pernah idle dan test bisa menggantung. Pola baku: `ActivityScenario` + bounded
 sleep + cek Activity hidup. Saat menambah test device, ikuti pola ini.
+
+---
+
+## 📌 Rencana Patch Sisi Klien Android (`app/`)
+
+Saat bekerja di repositori Android (`app/`), pastikan 4 item klien berikut sinkron
+dengan perbaikan backend & rules:
+
+1. **`authorUid` pada `FinancialTransaction` / `FirestoreSyncManager`:** tulis
+   `authorUid = currentUid` saat `syncTransactionNow` (`create`) agar aturan
+   `transactions` di `firestore.rules` mengizinkan penulis menghapus/mengurungkan
+   transaksinya sendiri (mencegah *ghost transaction*).
+2. **Urutan `deliveries` ACK untuk pesan bergambar (`E2eeSyncManager` / `FirestoreSyncManager`):**
+   jangan menulis `deliveries/{uid}` sebelum `downloadMessageImage` + dekripsi
+   Storage selesai disimpan lokal, supaya `cleanupDeliveredMessage` tidak menghapus
+   file `.jpg` di tengah proses unduh perangkat penerima.
+3. **Pemisahan build flavor `play` vs `github`:** hapus `REQUEST_INSTALL_PACKAGES`
+   dan alur self-update APK GitHub dari flavor/AAB Google Play Store; gunakan
+   Google Play In-App Updates API untuk rilis Play Store.
+4. **Verifikasi Google Play Billing → `entitlements/{uid}`:** tambahkan endpoint
+   backend verifikasi purchase token Google Play Developer API sebelum `setWorkspacePlan`
+   dipakai di produksi.
+5. **Sinkronisasi `clearAllData` & `leaveWorkspaceAtomic`:** pastikan `leaveWorkspace`
+   selalu lewat callable `leaveWorkspaceAtomic` (bukan hapus `members/{uid}` langsung),
+   dan pada `clearAllData` hapus dokumen `families/{familyId}` setelah subkoleksi
+   atau biarkan trigger server `cleanupDeletedFamily` melakukan `recursiveDelete` +
+   hapus Storage/pinClaims agar tidak ada data yatim akibat `receipts` (`allow delete: if false`).

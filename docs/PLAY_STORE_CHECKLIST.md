@@ -7,29 +7,30 @@ ke Google Play Console. Dibuat untuk memastikan tidak ada item yang terlewat.
 
 ## 1. Prasyarat Build (AAB)
 
-> ⚠️ **BLOKER KEBIJAKAN GOOGLE PLAY (`REQUEST_INSTALL_PACKAGES`):**
-> Google Play melarang keras izin `REQUEST_INSTALL_PACKAGES` untuk mekanisme
-> *self-update* APK eksternal. Sebelum mengunggah AAB ke Play Store, pastikan
-> varian/flavor Play Store menghapus izin `REQUEST_INSTALL_PACKAGES` dan
-> `GitHubUpdateChecker` (gunakan Google Play In-App Updates API).
+> ✅ **Flavor Play Store sudah dipisahkan:** `play` tidak menyertakan izin
+> `REQUEST_INSTALL_PACKAGES` (hanya ada di `app/src/github/AndroidManifest.xml`)
+> dan menonaktifkan cek update GitHub/self-update APK
+> (`BuildConfig.SELF_UPDATE_ENABLED=false`). Pembaruan dikelola Google Play.
 >
-> AAB (Android App Bundle) release dibuat otomatis oleh GitHub Actions **hanya jika**
-> secrets keystore diset di repo (`Settings → Secrets and variables → Actions`):
+> AAB (Android App Bundle) flavor **play** dibuat otomatis oleh GitHub Actions
+> **hanya jika** secrets keystore diset di repo (`Settings → Secrets and variables → Actions`):
 >
 > | Secret | Nilai |
 > |---|---|
 > | `KEYSTORE_BASE64` | isi file `my-upload-key.jks` dalam base64 (`base64 -w0 my-upload-key.jks`) |
 > | `KEYSTORE_PASSWORD` | password keystore |
 > | `KEY_PASSWORD` | password key alias `upload` |
+> | `APK_CERT_SHA256` | (opsional untuk AAB Play) SHA-256 sertifikat release untuk verifikasi update APK flavor github |
 >
-> *Untuk build release r1.7.4+ dengan verifikasi APK update GitHub, sertakan juga `-PapkCertSha256=<fingerprint>`.*
+> *Untuk build release APK flavor github, `APK_CERT_SHA256` Wajib (CI gagal bila kosong).*
 
 1. Pastikan semua secret di atas tersedia (khususnya keystore upload).
 2. Buka tab **Actions → Build APK**.
 3. Jalankan build (Workflow dispatch), atau `push` tag `r*` (r1.7.4, ...).
-4. Unduh artifact **`Nyachat-rX.Y.Z-release-aab`** → file `app-release.aab`.
-   - Artifact debug (`...-debug.apk`) & release APK juga dibuat.
-5. *(Opsional lokal)* `./gradlew :app:bundleRelease` — butuh `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`.
+4. Unduh artifact **`Nyachat-rX.Y.Z-release-aab`** → file `app-play-release.aab`.
+   - Artifact debug (`...-debug.apk`, flavor github) & release APK (`app-github-release.apk`) juga dibuat.
+5. *(Opsional lokal)* `./gradlew :app:bundlePlayRelease` — butuh `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`.
+   Untuk APK GitHub lokal: `./gradlew :app:assembleGithubRelease -PapkCertSha256=<fingerprint>`.
 
 **Sebelum submit**: pastikan SHA-1 **release** keystore didaftarkan di Firebase
 Console → project `nyachat-in` → **Pengaturan project → Aplikasi Anda →

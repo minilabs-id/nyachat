@@ -123,7 +123,7 @@ test('members rules allow null avatarBytes self-update and block invalid role or
   );
 });
 
-test('transactions delete allows authorUid and owner, denies other members', async () => {
+test('transactions are shared-ledger: members can edit/delete, authorUid immutable, outsider denied', async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const adminDb = ctx.firestore();
     await setDoc(doc(adminDb, 'families/12345678'), { ownerId: 'owner1', plan: 'free' });
@@ -144,11 +144,27 @@ test('transactions delete allows authorUid and owner, denies other members', asy
       msgVersion: 1,
       enc: 'ciphertext',
     });
+    await setDoc(doc(adminDb, 'families/12345678/transactions/tx3'), {
+      cloudId: 'tx3',
+      authorUid: 'mem1',
+      timestamp: Date.now(),
+      msgVersion: 1,
+      enc: 'ciphertext',
+    });
   });
 
-  await assertFails(deleteDoc(doc(googleCtx('mem2').firestore(), 'families/12345678/transactions/tx1')));
-  await assertSucceeds(deleteDoc(doc(googleCtx('mem1').firestore(), 'families/12345678/transactions/tx1')));
+  const mem2Db = googleCtx('mem2').firestore();
+  // r1.9: anggota lain boleh mengoreksi transaksi (buku kas kolektif), authorUid tetap.
+  await assertSucceeds(updateDoc(doc(mem2Db, 'families/12345678/transactions/tx1'), {
+    enc: 'ciphertext-revised',
+  }));
+  await assertFails(updateDoc(doc(mem2Db, 'families/12345678/transactions/tx2'), {
+    authorUid: 'mem2',
+  }));
+  await assertFails(deleteDoc(doc(googleCtx('outsider').firestore(), 'families/12345678/transactions/tx1')));
+  await assertSucceeds(deleteDoc(doc(mem2Db, 'families/12345678/transactions/tx1')));
   await assertSucceeds(deleteDoc(doc(googleCtx('owner1').firestore(), 'families/12345678/transactions/tx2')));
+  await assertSucceeds(deleteDoc(doc(mem2Db, 'families/12345678/transactions/tx3')));
 });
 
 test('receipts require updatedAt == serverTimestamp when updated and grow-only arrays', async () => {
@@ -237,6 +253,25 @@ test('invites collection blocks direct client reads/writes; Fase 2 multi-device 
       deliveredAt: serverTimestamp(),
     })
   );
+
+  // FASE 2.2: recovery kit hanya bisa dibaca/ditulis pemilik akun anggota.
+  await assertSucceeds(
+    setDoc(doc(u1Db, 'families/ws-uuid-1/recovery/u1'), {
+      blob: 'encrypted-recovery-kit',
+      updatedAt: Date.now(),
+      keyVersion: 1,
+    })
+  );
+  await assertFails(
+    setDoc(doc(googleCtx('u2').firestore(), 'families/ws-uuid-1/recovery/u1'), {
+      blob: 'hijack',
+      updatedAt: Date.now(),
+      keyVersion: 1,
+    })
+  );
+  await assertFails(
+    getDoc(doc(googleCtx('outsider').firestore(), 'families/ws-uuid-1/recovery/u1'))
+  );
 });
 
 test('Fase 3 budgets and recurringRules enforce membership and schema validation', async () => {
@@ -283,7 +318,18 @@ test('Fase 3 budgets and recurringRules enforce membership and schema validation
       authorUid: 'u1',
     })
   );
-  await assertFails(deleteDoc(doc(googleCtx('u2').firestore(), 'families/12345678/recurringRules/rule1')));
+  // r1.9: aturan berulang dikelola kolektif — anggota boleh edit/hapus, authorUid tetap.
+  const u2Db = googleCtx('u2').firestore();
+  await assertSucceeds(updateDoc(doc(u2Db, 'families/12345678/recurringRules/rule1'), {
+    title: 'Listrik PLN 2',
+    updatedAt: Date.now(),
+  }));
+  await assertFails(updateDoc(doc(u2Db, 'families/12345678/recurringRules/rule1'), {
+    authorUid: 'u2',
+    updatedAt: Date.now(),
+  }));
+  await assertFails(deleteDoc(doc(outsiderDb, 'families/12345678/recurringRules/rule1')));
+  await assertSucceeds(deleteDoc(doc(u2Db, 'families/12345678/recurringRules/rule1')));
 });
 
 test('storage.rules denies reading .jpg after backing message document is deleted', async () => {

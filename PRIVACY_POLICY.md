@@ -42,18 +42,20 @@ Data digunakan untuk:
   (`FieldValue.serverTimestamp()`) — immune terhadap selisih jam antar-perangkat.
 - **Cloud (Firebase Storage):** Foto lampiran nota diunggah ke Storage dalam bentuk
   terkompresi dan **terenkripsi end-to-end (AES-GCM)** (sejak r1.7.0) agar dapat
-  diunduh anggota workspace lain; foto dihapus otomatis dari Storage saat semua
-  perangkat mengonfirmasi penerimaan atau saat pesan dihapus. Lampiran PDF tetap
-  tersimpan lokal di perangkat saja.
+  diunduh anggota workspace lain; foto disimpan agar riwayat chat tetap utuh di
+  perangkat baru dan dihapus dari Storage saat pesan dihapus manual atau
+  workspace dihapus. Lampiran PDF tetap tersimpan lokal di perangkat saja.
 - **End-to-End Encryption:** Sejak versi r1.7.0, pesan dan transaksi baru **dienkripsi
   di perangkat Anda** sebelum dikirim ke server. Server hanya menyimpan ciphertext —
   isi chat tidak dapat dibaca oleh siapa pun tanpa kunci yang disimpan di perangkat
   anggota workspace. Pesan lama (dibuat sebelum r1.7.0) tetap tersimpan dalam bentuk
   yang sama seperti saat dibuat.
-- **Chat ephemeral:** Pesan r1.7.0 **dihapus otomatis** setelah semua perangkat
-  menandai pesan sebagai dibaca/diterima, dengan batas waktu maksimum 90 hari —
-  server tidak menyimpan isi pesan tanpa batas waktu. Marker tanda baca (`receipts`)
-  dihapus setelah seluruh penerima membaca pesan atau maksimal 14 hari.
+- **Riwayat chat terenkripsi persisten:** Pesan disimpan di server hanya sebagai
+  ciphertext (server tidak dapat membacanya) agar perangkat baru/install ulang
+  dapat memulihkan riwayat dan konteks transaksi. Konten dihapus saat Anda
+  menghapus pesan secara manual atau menghapus workspace. Marker tanda baca
+  (`receipts`, hanya berisi uid tanpa konten) disimpan selama pesan ada dan
+  ikut dihapus saat pesan atau workspace dihapus.
 - **Google Drive:** Jika Anda memilih backup ke Google Drive, salinan data chat dan
   transaksi disimpan di akun Google Drive Anda.
   Auto-backup harian sekarang jalan walau enkripsi aktif — pakai passphrase otomatis

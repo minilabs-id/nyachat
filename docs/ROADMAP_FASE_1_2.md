@@ -3,19 +3,26 @@
 Dokumen desain teknis sebagai pegangan implementasi saat mengerjakan repositori
 Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
 
-> **Status Eksekusi di Ruang Kerja Ini:** Seluruh komponen backend, Security Rules
-> (`firestore.rules`, `storage.rules`), Cloud Functions (`functions/index.js` — 15
-> fungsi + 19 unit test), pengujian emulator Security Rules (`rules.test.mjs` — 7
-> test Firestore & Storage Emulator), dan workflow CI (`.github/workflows/*`) untuk
-> **Fase 1, Fase 2, dan Fase 3** sudah **selesai dieksekusi & terverifikasi**.
-> Kode aplikasi Android (`app/**/*.kt`) tidak berada di ruang kerja ini dan siap
-> menyambung ke kontrak backend di bawah pada repositori Android `minilabs-id/nyachat`.
+> **Status Eksekusi:** SELESAI — seluruh Fase 1–3 sudah diimplementasikan di klien
+> Android (`app/`) dan backend Firebase:
+> - **Fase 1.1** SQLCipher + migrasi non-destruktif (`DatabaseEncryption`, unit test
+>   deteksi header, instrumented test migrasi), **1.2** PendingOp gagal-permanen,
+>   **1.3** structured JSON + task routing, **1.4** uji emulator rules.
+> - **Fase 2.1** workspace UUID + kode undangan (`createWorkspace`,
+>   `resolveAndRequestJoin`, `rotateWorkspaceInvite`, UI kelola anggota), **2.2** E2EE
+>   per-perangkat (`devices/{uid}_{deviceId}`, `e2eeKeys`, `deliveries` per perangkat,
+>   recovery key di backup Drive).
+> - **Fase 3.1** anggaran per kategori (Room v17, sync E2EE, kartu progres Rekap,
+>   notifikasi lokal WorkManager saat ambang naik), **3.2** transaksi berulang (Room
+>   v18, `RecurringWorker` harian), **3.3** tren multi-bulan.
+> - Verifikasi: unit test Android kedua flavor (`github` & `play`), uji rules
+>   emulator, dan test Cloud Functions lulus.
 
 ---
 
 ## 1. Fase 1 — Hardening Lokal, Error Sync, & AI Reliability
 
-### 1.1 Enkripsi Database Lokal (`SQLCipher` + Keystore)
+### 1.1 Enkripsi Database Lokal (`SQLCipher` + Keystore) — **[SELESAI]**
 - **Masalah:** Room SQLite menyimpan riwayat pesan dan transaksi secara plaintext
   di penyimpanan internal aplikasi.
 - **Desain:**
@@ -31,7 +38,7 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
 - **Uji:** instrumented test migrasi `plaintext → SQLCipher` + cek file DB tidak
   memuat string `"SQLite format 3"`.
 
-### 1.2 Penanganan `PendingOp` saat `PERMISSION_DENIED`
+### 1.2 Penanganan `PendingOp` saat `PERMISSION_DENIED` — **[SELESAI]**
 - **Masalah:** `FirestoreSyncManager` membuang antrean `PendingOp` secara diam-diam
   setiap kali mendapat `PERMISSION_DENIED` (diasumsikan member di-kick).
 - **Alur Baru:**
@@ -48,7 +55,7 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
   dan `attemptCount` agar op gagal permanen tidak memblokir antrean berikutnya
   (*head-of-line blocking*).
 
-### 1.3 Structured JSON & Task Routing di `aiComplete`
+### 1.3 Structured JSON & Task Routing di `aiComplete` — **[SELESAI]**
 - **Backend (`functions/index.js` — sudah siap & backwards-compatible):**
   - `aiComplete` kini menerima parameter opsional `taskType` (`'parse' | 'vision' | 'report' | 'chat'`),
     `responseMimeType` (`'application/json' | 'text/plain'`), dan `responseSchema`
@@ -77,7 +84,7 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
 
 ## 2. Fase 2 — Evolusi Workspace & Multi-Device E2EE
 
-### 2.1 Pisahkan `workspaceId` (UUID) dari Kode Undangan (`invites/{code}`)
+### 2.1 Pisahkan `workspaceId` (UUID) dari Kode Undangan (`invites/{code}`) — **[SELESAI]**
 - **Masalah:** ID dokumen `families/{familyId}` saat ini memakai PIN 8 digit permanen,
   sehingga kode undangan tidak bisa diganti/dicabut saat bocor.
 - **Skema Firestore Baru:**
@@ -106,9 +113,10 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
   - `approveJoinAtomic` otomatis menambah `uses` kode undangan terkait, dan `cleanupDeletedFamily` otomatis membersihkan dokumen `invites` milik workspace yang dihapus.
 - **Kompatibilitas Mundur:** Workspace lama dengan ID 6/8-digit tetap didukung lewat fallback `resolveAndRequestJoin` dan `reservePin`/`registerPinAttempt`.
 
-### 2.2 E2EE Per-Perangkat (`uid_deviceId`) & Recovery Key
-- **Masalah:** 1 keypair X25519 per `uid` menyebabkan pesan ephemeral terhapus saat
-  perangkat ke-1 mengirim ACK sebelum perangkat ke-2 milik akun yang sama menerima pesan.
+### 2.2 E2EE Per-Perangkat (`uid_deviceId`) & Recovery Key — **[SELESAI]**
+- **Masalah:** 1 keypair X25519 per `uid` menyebabkan pesan tidak bisa dibuka/
+  di-ACK terpisah oleh perangkat ke-2 milik akun yang sama (dan perangkat baru
+  tidak bisa menerima wrap grup key sendiri).
 - **Skema Baru:**
   ```
   families/{workspaceId}/devices/{uid}_{deviceId}
@@ -133,7 +141,7 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
 - **Rules & Cleanup Server (`firestore.rules` + `functions/index.js`) — [SELESAI]:**
   - `families/{workspaceId}/devices/{uid}_{deviceId}` tervalidasi ketat per `uid`+`deviceId` (`^[A-Za-z0-9_-]{8,64}$`), `e2eePubKey`, dan `lastActiveAt == request.time`.
   - `e2eeKeys` & `deliveries` mendukung ID per-perangkat `{uid}_{deviceId}` sekaligus tetap kompatibel penuh dengan ID legacy `{uid}`.
-  - `cleanupDeliveredMessage` & `cleanupOnMemberRemoved` memakai evaluator hybrid `isMessageFullyAcked` (menunggu semua perangkat aktif `lastActiveAt <= 30 hari`, serta membersihkan `devices` & `e2eeKeys` saat anggota keluar/dihapus), dan `notifyChatMessage` mengirim FCM multicast ke token `members` + `devices` dengan deduplikasi.
+  - **Riwayat chat E2EE + receipts persisten (r1.8):** `cleanupDeliveredMessage` dan `cleanupReceipt` kini no-op (riwayat/marker tidak dihapus otomatis); `cleanupOnMemberRemoved` hanya membersihkan `devices` & `e2eeKeys` milik anggota keluar; `notifyChatMessage` mengirim FCM multicast ke token `members` + `devices` dengan deduplikasi dan membersihkan `deliveries`, `receipts`, + foto Storage saat pesan dihapus manual.
 - **Recovery / Ganti HP:**
   - Saat setup auto-backup Drive, ikut sertakan `e2eePrivateKey` yang dienkripsi
     dalam amplop AES-256-GCM (`BackupCrypto`), sehingga restore backup Drive di HP
@@ -143,7 +151,7 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
 
 ## 3. Fase 3 — Fitur Inti Keuangan Keluarga
 
-### 3.1 Anggaran (Budget) per Kategori — **[Rules Selesai, Klien Room Menyusul]**
+### 3.1 Anggaran (Budget) per Kategori — **[SELESAI]**
 - **Room Entity baru (`category_budgets`):**
   `id`, `familyId`, `category`, `monthlyLimitAmount` (Double tersnap `normalizeAmount`),
   `alertThresholdPercent` (default `80`), `updatedAt`.
@@ -152,7 +160,7 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
 - **UI & Notifikasi:** progress bar hijau/kuning/merah di `RekapScreen` + notifikasi
   lokal melalui `WorkManager` saat total pengeluaran kategori melewati ambang 80% / 100%.
 
-### 3.2 Transaksi Berulang (`recurring_rules`) — **[Rules Selesai, Klien Room/WorkManager Menyusul]**
+### 3.2 Transaksi Berulang (`recurring_rules`) — **[SELESAI]**
 - **Room Entity baru (`recurring_rules`):**
   `id`, `familyId`, `title`, `amount`, `type`, `category`, `cadence` (`WEEKLY` / `MONTHLY`),
   `dayOfCycle`, `nextRunAt`, `autoPost` (boolean), `isActive`.
@@ -161,7 +169,8 @@ Android (`app/` di `minilabs-id/nyachat`) dan backend Firebase.
   jatuh tempo → membuat transaksi + pesan chat bertanda `"otomatis"` (atau memunculkan
   notifikasi konfirmasi 1 ketuk bila `autoPost = false`).
 
-### 3.3 Grafik Tren Multi-Bulan
-- Tambah agregator `MultiMonthTrendAnalytics.kt` (murni JVM + unit test invariant uang)
-  untuk menghitung total Pemasukan, Pengeluaran, dan Net Cashflow 6 bulan terakhir.
-- Tampilkan di `RekapScreen` (`RekapCharts.kt`) + golden snapshot Roborazzi dark/light mode.
+### 3.3 Grafik Tren Multi-Bulan — **[SELESAI]**
+- Agregator `MultiMonthTrendAnalytics.kt` (murni JVM, O(n), jendela 6 bulan,
+  bulan kosong bernilai nol) + unit test `MultiMonthTrendAnalyticsTest`.
+- Kartu `MultiMonthTrendCard` di `RekapScreen`/`RekapCharts` (anchor mengikuti
+  bulan terpilih; batang pemasukan/pengeluaran + net cashflow per bulan).

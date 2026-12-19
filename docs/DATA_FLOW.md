@@ -76,10 +76,12 @@ untuk panduan developer lihat [DEVELOPER.md](./DEVELOPER.md).
     │  • PDF tetap lokal-only; foto nota (`.jpg`) diunggah TERENKRIPSI ke
     │    Firebase Storage (`imageUrl`), diunduh+didekripsi ke cache lokal, dan
     │    path lokal dipertahankan saat merge snapshot
-    │  • INVARIAN KRITIS ACK: `deliveries/{uid}` (pesan ephemeral) WAJIB ditulis
-    │    SETELAH unduhan foto Storage selesai & tersimpan lokal — jika ditulis
-    │    sebelum download selesai, `cleanupDeliveredMessage` bisa menghapus pesan
-    │    & blob `.jpg` di Storage sebelum perangkat sempat mengunduhnya
+    │  • ACK `deliveries/{uid_deviceId}` ditulis SETELAH unduhan foto Storage
+    │    selesai & tersimpan lokal supaya centang ✓✓ akurat. Sejak r1.8 riwayat
+    │    chat E2EE PERSISTEN (tidak dihapus setelah ACK); hapus manual menyebar
+    │    via event REMOVED + rekonsiliasi snapshot awal non-cache (baris
+    │    cloud-origin yang sudah tidak ada di cloud dipurge, baris lokal dengan
+    │    `serverUpdatedAt == null` tidak pernah dibuang)
     │  • `authorUid` pada `transactions`: WAJIB ditulis saat create agar anggota
     │    penulis dapat mengurungkan/menghapus transaksinya sendiri tanpa
     │    `PERMISSION_DENIED` (mencegah ghost transaction lintas perangkat)

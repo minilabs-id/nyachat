@@ -319,7 +319,7 @@ function loadFunctionsWithMocks() {
   }
 }
 
-test('exports strictly the 15 expected Cloud Functions', () => {
+test('exports strictly the 16 expected Cloud Functions', () => {
   const { mod } = loadFunctionsWithMocks();
   assert.deepEqual(Object.keys(mod).sort(), [
     'aiComplete',
@@ -337,6 +337,7 @@ test('exports strictly the 15 expected Cloud Functions', () => {
     'resolveAndRequestJoin',
     'rotateWorkspaceInvite',
     'setWorkspacePlan',
+    'verifyPlayPurchase',
   ]);
 });
 
@@ -559,7 +560,7 @@ test('registerPinAttempt allows 3 initial grace attempts before 5-minute cooldow
   );
 });
 
-test('cleanupReceipt chunks >500 stale receipt deletions into batches <=500 and ignores deletes', async () => {
+test('cleanupReceipt adalah no-op: marker receipts persisten (tidak dihapus saat semua baca / TTL)', async () => {
   const { mod, mem, MockTimestamp } = loadFunctionsWithMocks();
   const oldTs = MockTimestamp.fromDate(new Date(Date.now() - 20 * 86_400_000));
   for (let i = 0; i < 620; i++) {
@@ -570,67 +571,70 @@ test('cleanupReceipt chunks >500 stale receipt deletions into batches <=500 and 
       updatedAt: oldTs,
     });
   }
-  await mem.db.collection('families').doc('12345678').collection('receipts').doc('current').set({
-    deliveredBy: ['u1'],
-    readBy: [],
+  const fam = mem.db.collection('families').doc('12345678');
+  await fam.collection('members').doc('u1').set({ uid: 'u1' });
+  await fam.collection('members').doc('u2').set({ uid: 'u2' });
+  await fam.collection('receipts').doc('all-read').set({
+    deliveredBy: ['u1', 'u2'],
+    readBy: ['u2'],
     senderUid: 'u1',
     updatedAt: MockTimestamp.fromDate(new Date()),
   });
 
-  // Delete event should be ignored completely
   await mod.cleanupReceipt({
-    params: { familyId: '12345678', cloudId: 'r_0' },
-    data: { after: { exists: false } },
-  });
-  assert.equal(mem.batchCommits.length, 0);
-
-  // Write event triggers chunked cleanup (620 stale -> 500 + 120)
-  await mod.cleanupReceipt({
-    params: { familyId: '12345678', cloudId: 'current' },
+    params: { familyId: '12345678', cloudId: 'all-read' },
     data: {
       after: {
         exists: true,
-        data: () => ({ deliveredBy: ['u1'], readBy: [], senderUid: 'u1' }),
+        data: () => ({ deliveredBy: ['u1', 'u2'], readBy: ['u2'], senderUid: 'u1' }),
       },
     },
   });
 
-  assert.deepEqual(mem.batchCommits, [500, 120]);
-  const remaining = await mem.db.collection('families').doc('12345678').collection('receipts').get();
-  assert.equal(remaining.size, 1);
-  assert.equal(remaining.docs[0].id, 'current');
+  assert.equal(mem.batchCommits.length, 0);
+  const remaining = await fam.collection('receipts').get();
+  assert.equal(remaining.size, 621);
+  assert.equal((await fam.collection('receipts').doc('all-read').get()).exists, true);
 });
 
-test('cleanupDeliveredMessage removes encrypted message, deliveries, and storage jpg once all members ACK', async () => {
+test('cleanupDeliveredMessage keeps encrypted message + delivery ACK + storage jpg (persistent history)', async () => {
   const { mod, mem } = loadFunctionsWithMocks();
   const fam = mem.db.collection('families').doc('12345678');
   await fam.collection('members').doc('u1').set({ uid: 'u1' });
   await fam.collection('members').doc('u2').set({ uid: 'u2' });
   const msg = fam.collection('messages').doc('msg1');
-  await msg.set({ msgVersion: 1, timestamp: Date.now(), enc: 'cipher' });
-  await msg.collection('deliveries').doc('u1').set({ deliveredAt: Date.now() });
-
-  // Only u1 ACKed -> message stays
-  await mod.cleanupDeliveredMessage({
-    params: { familyId: '12345678', cloudId: 'msg1', uid: 'u1' },
-    data: { after: { exists: true } },
+  await msg.set({
+    msgVersion: 1,
+    timestamp: Date.now(),
+    enc: 'cipher',
+    imageUrl: 'families/12345678/messages/msg1.jpg',
   });
-  assert.equal((await msg.get()).exists, true);
-
-  // Now u2 ACKs -> message, deliveries, and jpg deleted
+  await msg.collection('deliveries').doc('u1').set({ deliveredAt: Date.now() });
   await msg.collection('deliveries').doc('u2').set({ deliveredAt: Date.now() });
+
+  // Semua anggota sudah ACK -> pesan, ACK, dan foto TETAP ada (riwayat persisten).
   await mod.cleanupDeliveredMessage({
     params: { familyId: '12345678', cloudId: 'msg1', uid: 'u2' },
     data: { after: { exists: true } },
   });
-  assert.equal((await msg.get()).exists, false);
-  assert.deepEqual(mem.deletedStoragePaths, ['families/12345678/messages/msg1.jpg']);
+  await mod.cleanupDeliveredMessage({
+    params: { familyId: '12345678', cloudId: 'msg1', uid: 'u1' },
+    data: { after: { exists: true } },
+  });
+  const saved = await msg.get();
+  assert.equal(saved.exists, true);
+  assert.equal(saved.data().enc, 'cipher');
+  const deliveries = await msg.collection('deliveries').get();
+  assert.equal(deliveries.size, 2);
+  assert.deepEqual(mem.deletedStoragePaths, []);
 });
 
 test('notifyChatMessage delete event cleans up orphaned deliveries and storage photo', async () => {
   const { mod, mem } = loadFunctionsWithMocks();
-  const msg = mem.db.collection('families').doc('12345678').collection('messages').doc('msg_del');
+  const fam = mem.db.collection('families').doc('12345678');
+  const msg = fam.collection('messages').doc('msg_del');
   await msg.collection('deliveries').doc('u1').set({ deliveredAt: Date.now() });
+  await fam.collection('receipts').doc('msg_del').set({ deliveredBy: ['u1'], readBy: ['u2'], senderUid: 'u1' });
 
   await mod.notifyChatMessage({
     params: { familyId: '12345678', cloudId: 'msg_del' },
@@ -645,6 +649,7 @@ test('notifyChatMessage delete event cleans up orphaned deliveries and storage p
 
   const leftDeliveries = await msg.collection('deliveries').get();
   assert.equal(leftDeliveries.size, 0);
+  assert.equal((await fam.collection('receipts').doc('msg_del').get()).exists, false);
   assert.deepEqual(mem.deletedStoragePaths, ['families/12345678/messages/msg_del.jpg']);
 });
 
@@ -691,12 +696,14 @@ test('cleanupDeletedFamily recursively cleans subcollections, pinClaim, and Stor
   );
 });
 
-test('cleanupOnMemberRemoved cleans encrypted messages and receipts already completed by remaining members', async () => {
+test('cleanupOnMemberRemoved removes devices/keys but keeps message history and receipts', async () => {
   const { mod, mem } = loadFunctionsWithMocks();
   const fam = mem.db.collection('families').doc('12345678');
   await fam.set({ ownerId: 'u1' });
   await fam.collection('members').doc('u1').set({ uid: 'u1', role: 'owner' });
   await fam.collection('members').doc('u2').set({ uid: 'u2', role: 'member' });
+  await fam.collection('devices').doc('u3_kicked_dev1').set({ uid: 'u3_kicked', deviceId: 'dev1' });
+  await fam.collection('e2eeKeys').doc('u3_kicked_dev1').set({ uid: 'u3_kicked', deviceId: 'dev1' });
 
   const msg = fam.collection('messages').doc('m_wait');
   await msg.set({ msgVersion: 1, imageUrl: 'families/12345678/messages/m_wait.jpg' });
@@ -713,9 +720,13 @@ test('cleanupOnMemberRemoved cleans encrypted messages and receipts already comp
     params: { familyId: '12345678', uid: 'u3_kicked' },
   });
 
-  assert.equal((await msg.get()).exists, false);
-  assert.deepEqual(mem.deletedStoragePaths, ['families/12345678/messages/m_wait.jpg']);
-  assert.equal((await fam.collection('receipts').doc('m_wait').get()).exists, false);
+  // Riwayat pesan + foto tetap ada untuk anggota tersisa.
+  assert.equal((await msg.get()).exists, true);
+  assert.deepEqual(mem.deletedStoragePaths, []);
+  // Device/key anggota keluar dibersihkan; receipts persisten.
+  assert.equal((await fam.collection('devices').doc('u3_kicked_dev1').get()).exists, false);
+  assert.equal((await fam.collection('e2eeKeys').doc('u3_kicked_dev1').get()).exists, false);
+  assert.equal((await fam.collection('receipts').doc('m_wait').get()).exists, true);
 });
 
 test('createWorkspace creates UUID workspace, owner member, initial device, and invite without collision', async () => {
@@ -811,11 +822,11 @@ test('resolveAndRequestJoin hides workspaceId from unapproved requester, support
   );
 });
 
-test('cleanupDeliveredMessage waits for ALL active devices of a member while ignoring stale >30d devices', async () => {
+test('cleanupDeliveredMessage tetap menyimpan pesan pada multi-device ACK (riwayat persisten)', async () => {
   const { mod, mem, MockTimestamp } = loadFunctionsWithMocks();
   const fam = mem.db.collection('families').doc('ws-multi-dev');
   await fam.collection('members').doc('u1').set({ uid: 'u1' });
-  await fam.collection('members').doc('u2').set({ uid: 'u2' }); // legacy user (no devices doc)
+  await fam.collection('members').doc('u2').set({ uid: 'u2' });
   const now = Date.now();
   await fam.collection('devices').doc('u1_devA').set({
     uid: 'u1',
@@ -827,31 +838,18 @@ test('cleanupDeliveredMessage waits for ALL active devices of a member while ign
     deviceId: 'devB1234',
     lastActiveAt: MockTimestamp.fromDate(new Date(now - 60_000)),
   });
-  await fam.collection('devices').doc('u1_stale').set({
-    uid: 'u1',
-    deviceId: 'stale1234',
-    lastActiveAt: MockTimestamp.fromDate(new Date(now - 45 * 86_400_000)),
-  });
 
   const msg = fam.collection('messages').doc('m_dev');
   await msg.set({ msgVersion: 1, timestamp: now, enc: 'cipher' });
   await msg.collection('deliveries').doc('u1_devA').set({ uid: 'u1', deliveredAt: now });
+  await msg.collection('deliveries').doc('u1_devB').set({ uid: 'u1', deliveredAt: now });
   await msg.collection('deliveries').doc('u2').set({ deliveredAt: now });
 
-  // devB has not ACKed yet -> message stays!
-  await mod.cleanupDeliveredMessage({
-    params: { familyId: 'ws-multi-dev', cloudId: 'm_dev', uid: 'u1_devA' },
-    data: { after: { exists: true } },
-  });
-  assert.equal((await msg.get()).exists, true);
-
-  // Once u1_devB ACKs, stale device is ignored and message is cleaned up!
-  await msg.collection('deliveries').doc('u1_devB').set({ uid: 'u1', deliveredAt: now });
   await mod.cleanupDeliveredMessage({
     params: { familyId: 'ws-multi-dev', cloudId: 'm_dev', uid: 'u1_devB' },
     data: { after: { exists: true } },
   });
-  assert.equal((await msg.get()).exists, false);
+  assert.equal((await msg.get()).exists, true);
 });
 
 test('cleanupDeletedFamily removes associated invites alongside recursiveDelete and Storage', async () => {
@@ -865,7 +863,7 @@ test('cleanupDeletedFamily removes associated invites alongside recursiveDelete 
   assert.equal((await mem.db.collection('invites').doc('OTHER999').get()).exists, true);
 });
 
-test('cleanupOnMemberRemoved removes departed member devices and e2eeKeys and re-evaluates multi-device ACK', async () => {
+test('cleanupOnMemberRemoved removes departed member devices and e2eeKeys but keeps history', async () => {
   const { mod, mem } = loadFunctionsWithMocks();
   const fam = mem.db.collection('families').doc('ws-remove');
   await fam.set({ ownerId: 'u1' });
@@ -886,7 +884,70 @@ test('cleanupOnMemberRemoved removes departed member devices and e2eeKeys and re
   assert.equal((await fam.collection('devices').doc('u2_d1').get()).exists, false);
   assert.equal((await fam.collection('e2eeKeys').doc('u2_d1').get()).exists, false);
   assert.equal((await fam.collection('e2eeKeys').doc('u2').get()).exists, false);
-  assert.equal((await msg.get()).exists, false);
+  assert.equal((await msg.get()).exists, true);
+});
+
+test('Play Billing helpers: JWT service account valid, entitlement aktif hanya untuk produk & periode berlaku', () => {
+  const crypto = require('node:crypto');
+  const { mod } = loadFunctionsWithMocks();
+  const t = mod.__testables;
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const saRaw = JSON.stringify({
+    client_email: 'svc@example.iam.gserviceaccount.com',
+    private_key: pem,
+  });
+  const sa = t.parsePlayServiceAccount(saRaw);
+  assert.ok(sa);
+  assert.equal(t.parsePlayServiceAccount('bukan-json'), null);
+  assert.equal(t.parsePlayServiceAccount(JSON.stringify({ client_email: 'x' })), null);
+
+  const jwt = t.buildPlayJwtAssertion(sa, 1700000000);
+  const parts = jwt.split('.');
+  assert.equal(parts.length, 3);
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${parts[0]}.${parts[1]}`);
+  verifier.end();
+  const sigBuf = Buffer.from(parts[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  assert.equal(verifier.verify(pem, sigBuf), true);
+  const jwtPayload = JSON.parse(Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+  assert.equal(jwtPayload.iss, 'svc@example.iam.gserviceaccount.com');
+  assert.equal(jwtPayload.scope, 'https://www.googleapis.com/auth/androidpublisher');
+
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const future = '2027-01-01T00:00:00Z';
+  const past = '2026-11-01T00:00:00Z';
+  const active = t.playSubscriptionEntitlement({
+    subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+    packageName: 'com.startupmini.nyachat',
+    lineItems: [{ productId: 'nyachat_pro_monthly', expiryTime: future }],
+  }, 'nyachat_pro_monthly', now, 'com.startupmini.nyachat');
+  assert.equal(active.active, true);
+  assert.equal(active.expiresAt, Date.parse(future));
+
+  assert.equal(t.playSubscriptionEntitlement({
+    subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+    lineItems: [{ productId: 'produk_lain', expiryTime: future }],
+  }, 'nyachat_pro_monthly', now).active, false);
+  assert.equal(t.playSubscriptionEntitlement({
+    subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED',
+    lineItems: [{ productId: 'nyachat_pro_monthly', expiryTime: future }],
+  }, 'nyachat_pro_monthly', now).active, false);
+  assert.equal(t.playSubscriptionEntitlement({
+    subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+    lineItems: [{ productId: 'nyachat_pro_monthly', expiryTime: past }],
+  }, 'nyachat_pro_monthly', now).active, false);
+  // CANCELED masih aktif sampai expiryTime.
+  assert.equal(t.playSubscriptionEntitlement({
+    subscriptionState: 'SUBSCRIPTION_STATE_CANCELED',
+    lineItems: [{ productId: 'nyachat_pro_monthly', expiryTime: future }],
+  }, 'nyachat_pro_monthly', now).active, true);
+  // Package name berbeda ditolak.
+  assert.equal(t.playSubscriptionEntitlement({
+    subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+    packageName: 'com.evil.app',
+    lineItems: [{ productId: 'nyachat_pro_monthly', expiryTime: future }],
+  }, 'nyachat_pro_monthly', now, 'com.startupmini.nyachat').active, false);
 });
 
 

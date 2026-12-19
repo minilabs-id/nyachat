@@ -5,6 +5,150 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-03 (perbaikan sinkronisasi satu grup + UI/UX r1.9)
+
+- **Sinkronisasi satu grup (E2EE + buku kas bersama) — r1.9:**
+  - **Epoch kunci grup tersimpan:** kunci lokal kini disimpan bersama `keyEpoch`
+    (`e2ee_group_epoch_*`). Perangkat yang ketinggalan rotasi (offline saat owner
+    mengeluarkan anggota) mendeteksi selisih epoch, mengambil ulang wrap, dan
+    berhenti memakai kunci lama yang membuat pesan/transaksi baru tidak terbaca.
+  - **Pengiriman kunci ke anggota baru lebih cepat:** owner memasang listener
+    reaktif pada `members`/`devices` (hanya berubah saat pubkey/versi berubah) dan
+    anggota memantau wrap miliknya sendiri — grup key dibungkus/dibuka dalam
+    hitungan detik, bukan menunggu timer 60 detik. Anggota baru tidak lagi
+    merotasi keypair sia-sia saat wrap belum tersedia.
+  - **Retry dekripsi & antrean:** dekripsi pesan/transaksi/anggaran/aturan berulang
+    yang gagal (kunci basi) masuk daftar ulang + memicu refresh kunci (rate-limit
+    5 detik); `onE2eeKeyReady` kini memproses keempat daftar (sebelumnya early-return
+    bila hanya anggaran/aturan berulang yang tertunda) dan langsung membangunkan
+    pending drain sehingga pesan tertunda terkirim tanpa menunggu backoff 32 detik.
+  - **Start E2EE tahan jaringan lemah:** tiap langkah jaringan dibungkus terpisah
+    sehingga listener kunci & self-heal selalu terpasang; `NetworkMonitor` memicu
+    `E2eeSyncManager.heal()` saat kembali online.
+  - **Buku kas kolektif:** Firestore Rules transaksi & aturan berulang kini
+    mengizinkan semua anggota workspace mengubah/menghapus catatan (authorUid
+    pembuat asli tetap dipertahankan), konsisten dengan UI — sebelumnya perubahan
+    anggota ditolak rules lalu dibuang diam-diam. Edit transaksi offline memakai
+    fallback cache untuk mempertahankan `authorUid`.
+- **UI/UX — r1.9:**
+  - **Pencarian:** field cari di Rekap (deskripsi/kategori/pencatat/nominal) yang
+    ter-scope filter bulan/tab/kategori; tombol & bar cari pesan di Chat.
+  - **Onboarding chat kosong:** checklist mulai cepat + contoh prompt sekali ketuk
+    + tombol buka Pengaturan.
+  - **Kontrol destruktif lebih jelas:** dialog hapus pesan menampilkan jumlah
+    transaksi terkait dengan pilihan “Hapus pesan + transaksi” atau “Hapus pesan
+    saja” (transaksi tetap di Rekap); Pengaturan > Zona Berbahaya punya “Hapus
+    Semua Riwayat Chat” untuk owner (cloud+lokal, transaksi tetap aman).
+  - **Rekap lebih ringkas & konsisten:** anggaran & transaksi berulang dilipat
+    default, kartu Insight AI dipindah ke atas riwayat, segmen filter aktif memakai
+    `primaryContainer` (senada tab), caption “Ketuk kategori untuk memfilter
+    riwayat”, garis tepi halus pada bubble masuk/AI, indikator offline/gagal
+    sinkron global di bawah top bar, dan istilah tab “Diskusi” → “Chat”.
+  - **Chat panjang:** daftar dibatasi 80 baris terbaru dengan tombol “Muat pesan
+    sebelumnya”; teks banner E2EE “menunggu kunci enkripsi” saat anggota belum
+    menerima wrap.
+
+## [Unreleased] - 2026-12-03 (audit kesiapan produksi + pemulihan aplikasi Android)
+
+- **UI/UX r1.8 — warna & tema lebih nyaman:**
+  - Color scheme Material 3 light/dark diisi lengkap (semua role `surfaceContainer*`,
+    `inverse*`, `surfaceTint`, dsb.) dengan netral sage kehijauan hangat — sebelumnya
+    role yang kosong jatuh ke default ungu M3 sehingga sheet/card/snackbar terlihat
+    tidak senada. Background light `#F2F7F3`, surface putih bersih; dark
+    `#0D1412`/`#121A17` dengan surface tonal berlapis.
+  - Palet semantik disegarkan (income/expense/AI/tag finansial/badge campuran),
+    palet chart 8 warna lebih harmonis (light semua ≥5.0:1, dark ≥8.6:1),
+    token baru `warning`/`warningBg` (BudgetDialogs tidak lagi hardcode #F9A825),
+    gradien pelangi semua-dibaca memakai warna dengan kontras centang putih ≥3.38:1.
+  - Shapes Material 3 lebih membulat (6/10/16/22/28dp); indikator tab aktif
+    NavigationBar memakai pill `primaryContainer` senada brand.
+  - Gelembung chat: pesan sendiri mint `primaryContainer`, AI biru lembut, anggota
+    lain surface bersih (light) / `surfaceContainerHigh` (dark); pill composer diberi
+    border halus + placeholder lebih terbaca; pratinjau lampiran memakai permukaan
+    tonal `surfaceContainerHigh`. Golden Roborazzi direkam ulang.
+
+### Fase 1–3 klien Android (arsitektur, performa, kualitas fitur)
+- **Desain chat + pencatatan (r1.8):**
+  - **Riwayat chat E2EE persisten:** `cleanupDeliveredMessage` tidak lagi menghapus
+    pesan/foto setelah semua perangkat ACK (no-op trigger dipertahankan agar deploy
+    menimpa fungsi lama); `cleanupOnMemberRemoved` berhenti menghapus riwayat pesan.
+    Pesan terenkripsi di cloud bisa dipulihkan di perangkat baru; hapus manual tetap
+    membersihkan `deliveries` + blob Storage lewat `notifyChatMessage`.
+  - **Rekonsiliasi hapus offline:** snapshot awal non-cache mem-purge baris
+    cloud-origin (`serverUpdatedAt != null`) yang sudah terhapus di perangkat lain
+    untuk pesan, transaksi, anggaran, dan aturan berulang; baris lokal yang belum
+    pernah tersinkron aman. Event `REMOVED` kini menghapus pesan terenkripsi lokal
+    juga (hapus manual menyebar konsisten).
+  - **Status ✓✓ dan tanda baca persisten:** `cleanupReceipt` kini no-op — marker
+    `receipts/{cloudId}` (hanya uid, tanpa konten) tidak lagi dihapus setelah semua
+    membaca/TTL 14 hari, sehingga status pelangi dan dialog "Info Pesan" tetap benar
+    setelah app dibuka ulang/perangkat baru. Marker ikut bersih saat pesan dihapus
+    manual (`notifyChatMessage`) atau workspace dihapus.
+  - **Status ✓✓ akurat:** `DeliveryState.allAcked` menghitung anggota lain
+    (`members - 1`, pengirim tidak meng-ACK pesannya sendiri).
+- **Fase 3.1 — Notifikasi anggaran:** `BudgetAlertWorker` + `BudgetAlertScheduler`
+  (WorkManager harian) menghitung pengeluaran bulan berjalan per kategori (query
+  rentang `timestamp` ber-index) dan mengirim notifikasi lokal saat level naik
+  ke ambang peringatan / terlampaui; state level per bulan mencegah notifikasi
+  berulang, dan pengujian murni ada di `BudgetAlertEvaluatorTest`.
+- **Fase 1.1 — Instrumented test SQLCipher:** `DatabaseEncryptionInstrumentedTest`
+  memverifikasi migrasi plaintext → SQLCipher mempertahankan data dan header
+  SQLite plaintext hilang.
+- **Fase 1.2 — PendingOp gagal-permanen:** `pending_ops` v16 (`status`,
+  `attemptCount`, `lastErrorCode`). Saat `PERMISSION_DENIED`, klien memverifikasi
+  keanggotaan ke server: sudah dikeluarkan → op dibuang; masih anggota → status
+  `FAILED_PERM` + snackbar (tidak retry selamanya, tidak head-of-line); gagal
+  verifikasi (offline) → retry. Drain hanya menguras op `PENDING`.
+- **Fase 1.3 — Structured JSON & task routing:** `RelayAiService.completeChat`
+  meneruskan `taskType`, `responseMimeType`, `responseSchema` ke `aiComplete`;
+  ekstraksi transaksi (teks/foto nota) mengirim skema JSON transaksi ke relay &
+  Gemini BYOK, laporan/analisis memakai `taskType = report`, tanya AI = `chat`.
+- **Fase 1.1 — Enkripsi database lokal (SQLCipher):** dependensi
+  `net.zetetic:sqlcipher-android:4.22.0`; passphrase acak 32-byte per instalasi
+  disimpan di Android Keystore lewat `SecureStorage` (tidak pernah ditimpa bila
+  gagal didekripsi). Database lama dimigrasikan non-destruktif dengan
+  `sqlcipher_export` + verifikasi header + rename atomik (backup sementara); bila
+  persiapan gagal app fallback plaintext sesi itu tanpa merusak data dan mencoba
+  lagi di peluncuran berikutnya. Unit test deteksi header SQLite.
+- **Fase 3.1 — Anggaran bulanan per kategori:** Room v17 `category_budgets` +
+  `BudgetDao`; `FinanceRepository.setBudget/deleteBudget` (validasi nominal,
+  snap rupiah, queue-aware); sync realtime `families/{PIN}/budgets/{category}`
+  dengan E2EE + AAD, resolusi konflik LWW (`serverUpdatedAt`/`updatedAt`),
+  antrean `SYNC_BUDGET`/`DELETE_BUDGET`, clear & restore (backup JSON menyimpan
+  anggaran; backup lama tidak menghapus anggaran). UI: kartu progres di layar
+  Rekap (warna aman/peringatan/terlampaui) + dialog tambah/ubah/hapus; unit test
+  `BudgetAnalytics`, round-trip backup, dan migrasi v16→v17.
+- **Fase 3.3 — Tren multi-bulan:** `MultiMonthTrendAnalytics` (agregasi O(n),
+  jendela 6 bulan, bulan kosong bernilai nol) + `MultiMonthTrendCard` di layar
+  Rekap (anchor mengikuti bulan terpilih) + unit test.
+- **Performa:** `MonthlyAnalytics.groupByMonth` satu pass (tanpa filter ganda per
+  bulan); `MainViewModel` menghitung pemasukan/pengeluaran/insight dari satu
+  agregasi per perubahan daftar; `ChatScreen` tidak lagi menyimpan `myUid` basi.
+- **Kesiapan Google Play (flavor):** dimensi distribusi `github` vs `play`.
+  `REQUEST_INSTALL_PACKAGES` dipindah ke `src/github/AndroidManifest.xml`;
+  flavor `play` tidak memuat cek update GitHub/self-update APK (dialog & menu
+  memakai `BuildConfig.SELF_UPDATE_ENABLED=false`), sehingga lolos kebijakan Play.
+  CI menguji kedua flavor, lint keduanya, membangun `githubDebug`/`githubRelease`
+  APK, dan `playRelease` AAB di path output sesuai flavor.
+
+- **Rilis repo:** frontend web React/Vite yang sempat masuk ke repo dihapus;
+  aplikasi Android native (`app/`, Gradle) dipulihkan dari commit Android terakhir,
+  bersama tooling lint/uji rules dan Cloud Functions. Dokumentasi dikembalikan ke
+  panduan Android.
+- **Chat ephemeral (foto):** `deliveries/{uid}` ACK hanya ditulis setelah foto
+  benar-benar terunduh & tersimpan lokal — mencegah `cleanupDeliveredMessage`
+  menghapus pesan/blob sebelum perangkat penerima sempat mengunduhnya.
+- **Transaksi:** `authorUid` dipertahankan pada update (owner yang mengedit
+  transaksi anggota tidak lagi ditolak rules / mengubah kepemilikan).
+- **Join request:** toleransi +5 menit clock-skew untuk `requestedAt` di
+  `firestore.rules` (sama dengan batas timestamp pesan/transaksi).
+- **CI/rilis:** workflow APK kini mengoper `-PapkCertSha256` dari secret
+  `APK_CERT_SHA256` (gagal cepat bila kosong), memasang Firebase CLI untuk
+  `test:rules`, dan workflow deploy menyiapkan JDK untuk Firestore Emulator.
+  Fallback versi di `app/build.gradle.kts` diselaraskan ke r1.7.4 / versionCode 40.
+- **Docs:** README badge versi, tabel secrets CI, dan status checklist sinkronisasi
+  klien diperbarui.
+
 ## [r1.7.4] - 2026-11-20 (audit keamanan, UX & UI visual)
 
 - **Keamanan (E2EE):** `e2eeKeys` kini diikat ke uid/owner + versi monoton; wrap

@@ -7,6 +7,8 @@ name: Build APK
 #     KEYSTORE_BASE64    -> isi file keystore (.jks) dalam base64
 #     KEYSTORE_PASSWORD  -> password keystore (STORE_PASSWORD)
 #     KEY_PASSWORD       -> password key (alias "upload")
+#     APK_CERT_SHA256    -> SHA-256 sertifikat penandatangan RELEASE (wajib untuk
+#                           build release; dipakai verifikasi update in-app)
 # - Nama artifact mengikuti versionName di app/build.gradle.kts (tidak perlu edit manual).
 
 on:
@@ -76,14 +78,14 @@ jobs:
       # Gate kualitas: unit test & lint dijalankan SEBELUM build. Kalau gagal,
       # job berhenti dan tidak ada APK/AAB yang dihasilkan.
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest --no-daemon
 
       - name: Lint
-        run: ./gradlew :app:lintDebug --no-daemon
+        run: ./gradlew :app:lintGithubDebug :app:lintPlayDebug --no-daemon
 
       # Snapshot UI (Roborazzi, P3-3): bandingkan render komponen inti dengan
       # baseline di app/src/test/snapshots/ — gagal kalau ada regresi visual.
-      # Rekam ulang baseline dengan `./gradlew :app:recordRoborazziDebug` lalu
+      # Rekam ulang baseline dengan `./gradlew :app:recordRoborazziGithubDebug` lalu
       # commit PNG barunya bersama perubahan UI.
       #
       # workflow_dispatch dengan input record-snapshots=true → REKAM ulang
@@ -92,11 +94,11 @@ jobs:
       # di Windows lokal sering tidak cocok dengan render CI (font/AA berbeda).
       - name: Snapshot UI (Roborazzi verify)
         if: inputs.mode != 'record'
-        run: ./gradlew :app:verifyRoborazziDebug --no-daemon
+        run: ./gradlew :app:verifyRoborazziGithubDebug --no-daemon
 
       - name: Snapshot UI (Roborazzi record)
         if: inputs.mode == 'record'
-        run: ./gradlew :app:recordRoborazziDebug --no-daemon
+        run: ./gradlew :app:recordRoborazziGithubDebug --no-daemon
 
       - name: Upload recorded snapshots
         if: inputs.mode == 'record'
@@ -107,6 +109,9 @@ jobs:
           if-no-files-found: error
 
       # Lint & uji Security Rules (emulator) + Cloud Functions.
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools@13
+
       - name: Lint & test rules + Cloud Functions
         run: |
           npm ci
@@ -115,14 +120,14 @@ jobs:
           npm --prefix functions run check
           npm --prefix functions test
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build debug APK (flavor github)
+        run: ./gradlew :app:assembleGithubDebug --no-daemon
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Nyachat-${{ steps.version.outputs.version }}-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/github/debug/app-github-debug.apk
           if-no-files-found: error
 
       - name: Build signed release APK (jika secrets keystore diset)
@@ -131,19 +136,24 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/upload-keystore.jks
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APK_CERT_SHA256: ${{ secrets.APK_CERT_SHA256 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::notice::Keystore secrets belum diset — APK release dilewati (APK debug tetap tersedia)."
             exit 0
           fi
+          if [ -z "$APK_CERT_SHA256" ]; then
+            echo "::error::Secret APK_CERT_SHA256 belum diset — build release dibatalkan (update in-app fail-closed tanpa sidik jari)."
+            exit 1
+          fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-          ./gradlew :app:assembleRelease --no-daemon
+          ./gradlew :app:assembleGithubRelease --no-daemon -PapkCertSha256="$APK_CERT_SHA256"
 
       - name: Upload release APK (jika ada)
         uses: actions/upload-artifact@v4
         with:
           name: Nyachat-${{ steps.version.outputs.version }}-release
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/github/release/app-github-release.apk
           if-no-files-found: warn
 
       # AAB (Android App Bundle) adalah format resmi untuk upload ke Play Store.
@@ -153,19 +163,26 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/upload-keystore.jks
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APK_CERT_SHA256: ${{ secrets.APK_CERT_SHA256 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::notice::Keystore secrets belum diset — AAB release dilewati."
             exit 0
           fi
+          # Flavor play TIDAK memakai self-update APK, jadi APK_CERT_SHA256 opsional
+          # di sini (dilewatkan bila secret belum diset).
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-          ./gradlew :app:bundleRelease --no-daemon
+          if [ -n "$APK_CERT_SHA256" ]; then
+            ./gradlew :app:bundlePlayRelease --no-daemon -PapkCertSha256="$APK_CERT_SHA256"
+          else
+            ./gradlew :app:bundlePlayRelease --no-daemon
+          fi
 
       - name: Upload release AAB (jika ada)
         uses: actions/upload-artifact@v4
         with:
           name: Nyachat-${{ steps.version.outputs.version }}-release-aab
-          path: app/build/outputs/bundle/release/app-release.aab
+          path: app/build/outputs/bundle/playRelease/app-play-release.aab
           if-no-files-found: warn
 
       - name: Buat GitHub Release (khusus tag r*)
@@ -175,9 +192,9 @@ jobs:
           name: Nyachat ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           files: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/github/debug/app-github-debug.apk
+            app/build/outputs/apk/github/release/app-github-release.apk
+            app/build/outputs/bundle/playRelease/app-play-release.aab
           fail_on_unmatched_files: false
           generate_release_notes: true
 
@@ -215,4 +232,4 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon
+          script: ./gradlew :app:connectedGithubDebugAndroidTest --no-daemon

@@ -160,7 +160,7 @@ firebase deploy --only functions
 Push ke `main` saat file backend berubah (atau tombol manual **Run workflow**) otomatis:
 
 1. Menjalankan `npm --prefix functions run check && npm --prefix functions test`
-2. Menjalankan `npm ci && npm run lint:rules` (`firestore.rules` + `storage.rules`)
+2. Menjalankan `npm ci && npm run lint:rules && npm run test:rules` (`firestore.rules` + `storage.rules`, dengan emulator)
 3. Autentikasi ke Google Cloud via Workload Identity Federation
 4. Set `OPENROUTER_API_KEY` & `GEMINI_API_KEY` (jika terisi) sebagai Firebase
    Functions secrets (Google Cloud Secret Manager)
@@ -182,9 +182,9 @@ Push ke `main` saat file backend berubah (atau tombol manual **Run workflow**) o
 Workflow **Build APK** (`.github/workflows/build-apk.yml`) jalan saat push ke
 `main` atau tag `r*`:
 
-1. Unit test + lint + **snapshot UI Roborazzi** + lint Firestore rules
+1. Unit test + lint + **snapshot UI Roborazzi** + lint/uji Firestore & Storage rules (emulator) + unit test Cloud Functions
 2. Build APK debug → upload artifact `Nyachat-rX.Y.Z-debug`
-3. Jika secrets keystore ada → build + upload APK **release** & **AAB** (Play)
+3. Jika secrets keystore ada → build + upload APK **release** & **AAB** (Play). Build release WAJIB menyertakan `-PapkCertSha256` (dari secret `APK_CERT_SHA256`)
 4. Push **tag** → buat **GitHub Release** dengan APK/AAB (link permanen)
 
 ### Secrets yang dipakai
@@ -194,6 +194,7 @@ Workflow **Build APK** (`.github/workflows/build-apk.yml`) jalan saat push ke
 | `KEYSTORE_BASE64` | Isi file keystore `.jks` dalam base64 (untuk APK release) |
 | `KEYSTORE_PASSWORD` | Password keystore |
 | `KEY_PASSWORD` | Password key (alias `upload`) |
+| `APK_CERT_SHA256` | SHA-256 sertifikat penandatangan RELEASE — wajib untuk build release; kosong = build release gagal (update in-app fail-closed) |
 
 > `OPENROUTER_API_KEY` **tidak dipakai** sejak P1 — tidak ada API key AI yang
 > dibakar ke APK (murni BYOK).
@@ -373,25 +374,25 @@ sleep + cek Activity hidup. Saat menambah test device, ikuti pola ini.
 
 ## 📌 Rencana Patch Sisi Klien Android (`app/`)
 
-Saat bekerja di repositori Android (`app/`), pastikan 4 item klien berikut sinkron
-dengan perbaikan backend & rules:
+Status sinkronisasi klien Android (`app/`) dengan backend & rules:
 
-1. **`authorUid` pada `FinancialTransaction` / `FirestoreSyncManager`:** tulis
-   `authorUid = currentUid` saat `syncTransactionNow` (`create`) agar aturan
-   `transactions` di `firestore.rules` mengizinkan penulis menghapus/mengurungkan
-   transaksinya sendiri (mencegah *ghost transaction*).
-2. **Urutan `deliveries` ACK untuk pesan bergambar (`E2eeSyncManager` / `FirestoreSyncManager`):**
-   jangan menulis `deliveries/{uid}` sebelum `downloadMessageImage` + dekripsi
-   Storage selesai disimpan lokal, supaya `cleanupDeliveredMessage` tidak menghapus
-   file `.jpg` di tengah proses unduh perangkat penerima.
-3. **Pemisahan build flavor `play` vs `github`:** hapus `REQUEST_INSTALL_PACKAGES`
-   dan alur self-update APK GitHub dari flavor/AAB Google Play Store; gunakan
-   Google Play In-App Updates API untuk rilis Play Store.
-4. **Verifikasi Google Play Billing → `entitlements/{uid}`:** tambahkan endpoint
-   backend verifikasi purchase token Google Play Developer API sebelum `setWorkspacePlan`
-   dipakai di produksi.
-5. **Sinkronisasi `clearAllData` & `leaveWorkspaceAtomic`:** pastikan `leaveWorkspace`
-   selalu lewat callable `leaveWorkspaceAtomic` (bukan hapus `members/{uid}` langsung),
-   dan pada `clearAllData` hapus dokumen `families/{familyId}` setelah subkoleksi
-   atau biarkan trigger server `cleanupDeletedFamily` melakukan `recursiveDelete` +
-   hapus Storage/pinClaims agar tidak ada data yatim akibat `receipts` (`allow delete: if false`).
+1. ✅ **`authorUid` pada `FinancialTransaction` / `FirestoreSyncManager`:** ditulis
+   saat create dan **dipertahankan** saat update (owner yang mengedit transaksi
+   anggota tidak menimpa `authorUid`).
+2. ✅ **Urutan `deliveries` ACK untuk pesan bergambar:** ACK hanya ditulis setelah
+   `downloadMessageImage` + dekripsi selesai tersimpan lokal sehingga status
+   terkirim/terbaca akurat; unduhan gagal → ACK ditunda dan diulang pada snapshot
+   berikutnya. Riwayat chat E2EE kini persisten (r1.8) — tidak dihapus otomatis
+   setelah ACK.
+3. ✅ **Pemisahan build flavor `play` vs `github`:** `REQUEST_INSTALL_PACKAGES`
+   hanya ada di `app/src/github/AndroidManifest.xml`; flavor `play` menonaktifkan
+   cek update GitHub/self-update lewat `BuildConfig.SELF_UPDATE_ENABLED=false`.
+   CI: `testGithubDebugUnitTest` + `testPlayDebugUnitTest`, `lintGithubDebug` +
+   `lintPlayDebug`, APK `assembleGithubRelease`, AAB `bundlePlayRelease`.
+4. ⏳ **TERBUKA — verifikasi Google Play Billing → `entitlements/{uid}`:** tambahkan
+   endpoint backend verifikasi purchase token sebelum fitur Pro dijual. Saat ini
+   `setWorkspacePlan` fail-closed (naik ke Pro ditolak tanpa entitlement).
+5. ✅ **`leaveWorkspaceAtomic` dipakai** oleh `MembershipManager.leaveWorkspace`.
+   `clearAllData` menghapus isi cloud (pesan/transaksi) per batch tanpa menghapus
+   dokumen keluarga; jika dokumen `families/{familyId}` dihapus, trigger server
+   `cleanupDeletedFamily` membersihkan subkoleksi + Storage + `pinClaims` + `invites`.

@@ -194,8 +194,10 @@ service cloud.firestore {
     //     ulang berulang / duplikasi.
     // M6 (audit): batas laju sisi server —
     //   - `requestedAt` wajib berada di jendela wajar relatif `request.time`
-    //     (maks ~24 jam lalu) sehingga pemohon tidak bisa mengirim timestamp
-    //     palsu/time-travel untuk melewati cooldown;
+    //     (maks ~24 jam lalu, toleransi +5 menit untuk selisih jam perangkat
+    //     yang sedikit maju — sama dengan batas timestamp pesan/transaksi)
+    //     sehingga pemohon tidak bisa mengirim timestamp palsu/time-travel
+    //     untuk melewati cooldown;
     //   - request ulang (update) oleh pemohon sendiri dibatasi minimal 5 menit
     //     sejak permintaan sebelumnya (dibandingkan via resource.data.requestedAt);
     //     owner tidak dibatasi. Ini melengkapi PinAttemptLimiter sisi klien
@@ -212,7 +214,7 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/families/$(familyId)/joinRequests/$(request.auth.uid))
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.requestedAt is number
-        && request.resource.data.requestedAt <= request.time.toMillis()
+        && request.resource.data.requestedAt <= request.time.toMillis() + 300000
         && request.resource.data.requestedAt >= request.time.toMillis() - 90000000
         && exists(/databases/$(database)/documents/pinAttempts/$(request.auth.uid))
         && get(/databases/$(database)/documents/pinAttempts/$(request.auth.uid)).data.count <= 8;
@@ -437,6 +439,22 @@ service cloud.firestore {
             || isOwner(familyId));
     }
 
+    // FASE 2.2 — recovery kit E2EE terenkripsi per anggota (hanya pemilik akun
+    // yang bisa baca/tulis). Isi blob terenkripsi kunci pemulihan di klien.
+    match /families/{familyId}/recovery/{uid} {
+      allow read: if signedInGoogle() && isMember(familyId) && request.auth.uid == uid;
+      allow create, update: if signedInGoogle() && isMember(familyId)
+        && request.auth.uid == uid
+        && request.resource.data.blob is string
+        && request.resource.data.blob.size() > 0
+        && request.resource.data.blob.size() <= 20000
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedAt <= request.time.toMillis() + 300000
+        && request.resource.data.keyVersion is int
+        && request.resource.data.keyVersion >= 0;
+      allow delete: if signedInGoogle() && isMember(familyId) && request.auth.uid == uid;
+    }
+
     // r1.7.1 (tanda terima/baca) — marker ringan per pesan terenkripsi:
     // `families/{familyId}/receipts/{cloudId}` berisi `deliveredBy` + `readBy`
     // (array uid, TANPA konten). Konten pesan dihapus server begitu semua
@@ -516,22 +534,19 @@ service cloud.firestore {
         && (!('authorUid' in request.resource.data)
             || request.resource.data.authorUid == request.auth.uid)
         && (validEncryptedTx() || validPlaintextTx());
-      // AUDIT M3 + Ghost Transaction fix: update & delete diikat ke penulis
-      // (`authorUid`) bila ada, atau owner. Dokumen lama tanpa `authorUid`
-      // tetap hanya bisa diubah/dihapus oleh owner; saat klien menulis
-      // `authorUid`, anggota dapat mengurungkan/menghapus transaksinya sendiri
-      // selaras dengan hak hapus pesan sehingga tidak timbul ghost transaction.
+      // r1.9 (perbaikan sync): buku kas keluarga bersifat KOLEKTIF — semua anggota
+      // yang sudah disetujui owner boleh mengoreksi/menghapus transaksi anggota lain
+      // (UI memang menampilkan edit/hapus ke semua anggota; sebelumnya rules menolak
+      // dan perubahan lokal dibuang diam-diam → data antar-perangkat tidak sinkron).
+      // authorUid tetap dipertahankan bila ada (audit pembuat asli); klien offline
+      // mempertahankannya dari cache/payload.
       allow update: if signedInGoogle() && isMember(familyId)
         && request.resource.data.cloudId == docId
         && request.resource.data.timestamp is number
         && (validEncryptedTx() || validPlaintextTx())
         && (!('authorUid' in resource.data)
-            || request.resource.data.authorUid == resource.data.authorUid)
-        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
-            || isOwner(familyId));
-      allow delete: if signedInGoogle() && isMember(familyId)
-        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
-            || isOwner(familyId));
+            || request.resource.data.authorUid == resource.data.authorUid);
+      allow delete: if signedInGoogle() && isMember(familyId);
     }
 
     // FASE 3.1 — anggaran (budget) per kategori. Mendukung payload E2EE
@@ -609,18 +624,16 @@ service cloud.firestore {
         && (!('authorUid' in request.resource.data)
             || request.resource.data.authorUid == request.auth.uid)
         && (validEncryptedRecurring() || validPlaintextRecurring());
+      // r1.9: aturan berulang juga dikelola kolektif (semua anggota bisa edit/hapus);
+      // authorUid pembuat asli dipertahankan bila ada.
       allow update: if signedInGoogle() && isMember(familyId)
         && request.resource.data.id == ruleId
         && request.resource.data.updatedAt is number
         && request.resource.data.updatedAt <= request.time.toMillis() + 300000
         && (!('authorUid' in resource.data)
             || request.resource.data.authorUid == resource.data.authorUid)
-        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
-            || isOwner(familyId))
         && (validEncryptedRecurring() || validPlaintextRecurring());
-      allow delete: if signedInGoogle() && isMember(familyId)
-        && (('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)
-            || isOwner(familyId));
+      allow delete: if signedInGoogle() && isMember(familyId);
     }
   }
 }

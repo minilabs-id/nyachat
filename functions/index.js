@@ -434,8 +434,6 @@ const PERMANENT_FCM_TOKEN_ERRORS = new Set([
   'messaging/mismatched-credential',
 ]);
 
-const DEVICE_ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 hari perangkat aktif
-
 /** Konversi Timestamp / Date / millis menjadi epoch ms, atau null jika absen. */
 function toMillisOrNull(val) {
   if (!val) return null;
@@ -443,46 +441,6 @@ function toMillisOrNull(val) {
   if (typeof val.toMillis === 'function') return val.toMillis();
   if (val instanceof Date) return val.getTime();
   return null;
-}
-
-/**
- * Evaluasi ACK pengiriman pesan E2EE secara hybrid (legacy per-uid + Fase 2.2 per-device).
- * - Jika anggota punya >= 1 perangkat aktif di `devices/` (`lastActiveAt` <= 30 hari),
- *   semua perangkat aktif milik anggota tersebut wajib menulis ACK `{uid}_{deviceId}`.
- * - Jika anggota belum mendaftarkan perangkat di `devices/` (klien legacy), cukup
- *   ACK `{uid}` (atau `{uid}_{deviceId}`).
- */
-function isMessageFullyAcked(memberDocs, deviceDocs, deliveryIds, now = Date.now()) {
-  if (!Array.isArray(memberDocs) || memberDocs.length === 0) return false;
-  const activeMemberUids = new Set(memberDocs.map((d) => d.id).filter(Boolean));
-  if (activeMemberUids.size === 0) return false;
-
-  const activeDevicesByUid = new Map();
-  for (const devDoc of deviceDocs || []) {
-    const d = typeof devDoc.data === 'function' ? (devDoc.data() || {}) : (devDoc || {});
-    const uid = typeof d.uid === 'string' ? d.uid : '';
-    if (!uid || !activeMemberUids.has(uid)) continue;
-    const lastActiveMs = toMillisOrNull(d.lastActiveAt);
-    if (lastActiveMs !== null && now - lastActiveMs > DEVICE_ACTIVE_WINDOW_MS) {
-      continue; // perangkat pasif > 30 hari tidak menahan penghapusan pesan
-    }
-    const key = devDoc.id || (d.deviceId ? `${uid}_${d.deviceId}` : '');
-    if (!key) continue;
-    if (!activeDevicesByUid.has(uid)) activeDevicesByUid.set(uid, []);
-    activeDevicesByUid.get(uid).push(key);
-  }
-
-  for (const uid of activeMemberUids) {
-    const devKeys = activeDevicesByUid.get(uid);
-    if (devKeys && devKeys.length > 0) {
-      if (!devKeys.every((k) => deliveryIds.has(k))) return false;
-    } else {
-      const hasLegacyOrDeviceAck = deliveryIds.has(uid) ||
-        Array.from(deliveryIds).some((id) => id.startsWith(`${uid}_`));
-      if (!hasLegacyOrDeviceAck) return false;
-    }
-  }
-  return true;
 }
 
 /**
@@ -568,6 +526,11 @@ exports.notifyChatMessage = onDocumentWritten(
               .catch((err) => logger.warn('Cleanup deliveries pesan hapus gagal code=' + errDetail(err)));
           }
         }
+        // r1.8: marker receipts ikut dihapus saat pesan dihapus manual.
+        await admin.firestore()
+          .collection('families').doc(familyId)
+          .collection('receipts').doc(cloudId).delete()
+          .catch((err) => logger.warn('Cleanup receipt pesan hapus gagal code=' + errDetail(err)));
         const prev = before.data() || {};
         if (typeof prev.imageUrl === 'string' && prev.imageUrl.length > 0) {
           const storagePath = `families/${familyId}/messages/${cloudId}.jpg`;
@@ -625,131 +588,45 @@ exports.notifyChatMessage = onDocumentWritten(
 );
 
 /**
- * r1.7.0 + FASE 2.2 — CHAT EPHEMERAL: hapus pesan terenkripsi begitu SEMUA
- * anggota / perangkat aktif anggota menulis ACK di subkoleksi deliveries/{id}.
+ * DESAIN r1.8 — RIWAYAT CHAT E2EE PERSISTEN.
  *
- * Trigger: tiap tulis di `families/{familyId}/messages/{cloudId}/deliveries/{uid}`.
+ * Sebelumnya pesan dihapus dari cloud begitu semua perangkat menulis ACK
+ * (`chat ephemeral`). Itu membuat perangkat baru / install ulang kehilangan
+ * seluruh riwayat chat dan konteks transaksi. Sejak r1.8 konten terenkripsi
+ * disimpan di cloud agar bisa disinkronkan ke perangkat baru (server tetap
+ * tidak bisa membacanya). ACK di `deliveries` tetap dipakai untuk centang
+ * ✓✓ dan marker `receipts`; penghapusan konten hanya lewat hapus manual user
+ * (notifyChatMessage delete event) atau hapus workspace (cleanupDeletedFamily).
+ *
+ * Fungsi TRIGGER ini sengaja DIPERTAHANKAN sebagai no-op agar deploy menimpa
+ * fungsi lama yang masih menghapus pesan setelah ACK.
  */
 exports.cleanupDeliveredMessage = onDocumentWritten(
   'families/{familyId}/messages/{cloudId}/deliveries/{uid}',
-  async (event) => {
-    const after = event.data && event.data.after;
-    if (!after || !after.exists) return; // hapus ACK tidak perlu memicu cleanup
-    const familyId = event.params.familyId;
-    const cloudId = event.params.cloudId;
-    const famRef = admin.firestore().collection('families').doc(familyId);
-    const messageRef = famRef.collection('messages').doc(cloudId);
-
-    const messageSnap = await messageRef.get();
-    if (!messageSnap.exists) return; // sudah dihapus
-    const data = messageSnap.data() || {};
-    // Hanya pesan terenkripsi (post-E2EE) yang ephemeral.
-    if (Number(data.msgVersion || 0) !== 1) return;
-    const TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 hari jaring pengaman
-    const now = Date.now();
-    const old = Number(data.timestamp || 0) > 0 &&
-      now - Number(data.timestamp) > TTL_MS;
-    let deliveriesSnap = null;
-    if (!old) {
-      let membersSnap;
-      let devicesSnap;
-      [membersSnap, devicesSnap, deliveriesSnap] = await Promise.all([
-        famRef.collection('members').get(),
-        famRef.collection('devices').get(),
-        messageRef.collection('deliveries').get(),
-      ]);
-      const ackedIds = new Set(deliveriesSnap.docs.map((d) => d.id));
-      const allAcked = isMessageFullyAcked(
-        membersSnap.docs,
-        devicesSnap.docs,
-        ackedIds,
-        now
-      );
-      if (!allAcked) return;
-    } else {
-      deliveriesSnap = await messageRef.collection('deliveries').get();
-    }
-
-    // Hapus pesan + ACK + foto Storage (chunked <= 500 operasi per batch).
-    const deleteRefs = [messageRef, ...deliveriesSnap.docs.map((d) => d.ref)];
-    const BATCH_CHUNK = 500;
-    for (let i = 0; i < deleteRefs.length; i += BATCH_CHUNK) {
-      const batch = admin.firestore().batch();
-      deleteRefs.slice(i, i + BATCH_CHUNK).forEach((ref) => batch.delete(ref));
-      await batch.commit()
-        .catch((err) => logger.warn('Hapus pesan+ACK gagal code=' + errDetail(err)));
-    }
-    const storagePath =
-      'families/' + familyId + '/messages/' + cloudId + '.jpg';
-    await admin.storage().bucket().file(storagePath).delete()
-      .catch((err) => {
-        if (err && Number(err.code) !== 404) {
-          logger.warn('Hapus foto Storage gagal code=' + errDetail(err));
-        }
-      });
+  async () => {
+    // No-op: riwayat chat persisten. Lihat komentar di atas.
+    return;
   }
 );
 
 /**
- * r1.7.1 — TANDA TERIMA/BACA: hapus marker `receipts/{cloudId}` begitu SEMUA
- * ANGGOTA LAIN sudah MEMBACA pesan (titik UI menjadi pelangi). Pengirim tidak
- * pernah menandai pesannya sendiri dibaca → dia di-exclude dari perhitungan.
- * Konten pesan sudah dihapus lebih dulu (cleanupDeliveredMessage saat semua
- * menerima); marker ini hanya membawa array uid (tanpa konten) supaya dots
- * tetap hidup.
+ * r1.7.1/r1.8 — TANDA TERIMA/BACA PERSISTEN.
  *
- * Sekaligus TTL jaring pengaman (14 hari tanpa aktivitas) untuk anggota yang
- * UNINSTALL: pesannya tak pernah "semua baca", marker dibiarkan hidup sampai
- * kedaluwarsa, lalu dots hilang (pesan tetap ada di Room perangkat). Cleanup
- * TTL dijalankan INLINE di sini (tiap tulis receipt) — sengaja TIDAK memakai
- * onSchedule supaya deploy tidak perlu mengaktifkan API Cloud Scheduler
- * (perlu IAM tambahan di service account CI).
+ * Marker `receipts/{cloudId}` hanya berisi array uid (deliveredBy/readBy, tanpa
+ * konten). Sejak riwayat chat persisten (r1.8), marker ini TIDAK dihapus
+ * otomatis setelah semua membaca — status pelangi & "Info Pesan" harus tetap
+ * benar setelah app dibuka ulang / di perangkat baru. Marker dibersihkan saat
+ * pesan dihapus manual (notifyChatMessage) atau workspace dihapus
+ * (cleanupDeletedFamily).
  *
- * Trigger: tiap tulis di `families/{familyId}/receipts/{cloudId}`.
+ * Fungsi TRIGGER ini sengaja DIPERTAHANKAN sebagai no-op agar deploy menimpa
+ * fungsi lama yang masih menghapus marker.
  */
 exports.cleanupReceipt = onDocumentWritten(
   'families/{familyId}/receipts/{cloudId}',
-  async (event) => {
-    const after = event.data && event.data.after;
-    if (!after || !after.exists) return; // event hapus tidak perlu memicu query TTL lagi
-    const familyId = event.params.familyId;
-    const cloudId = event.params.cloudId;
-    const familyRef = admin.firestore()
-      .collection('families').doc(familyId);
-    const receiptRef = familyRef.collection('receipts').doc(cloudId);
-    const data = after.data() || {};
-    const readBy = Array.isArray(data.readBy) ? data.readBy : [];
-    const senderUid = typeof data.senderUid === 'string' ? data.senderUid : '';
-    if (senderUid) {
-      const membersSnap = await familyRef.collection('members').get();
-      const memberUids = membersSnap.docs.map((d) => d.id);
-      // "Semua baca" = setiap anggota LAIN (selain pengirim) sudah masuk readBy.
-      const others = memberUids.filter((uid) => uid && uid !== senderUid);
-      const allRead = others.length > 0 &&
-        others.every((uid) => readBy.includes(uid));
-      if (allRead) {
-        await receiptRef.delete()
-          .catch((err) => logger.warn('Hapus receipt gagal code=' + errDetail(err)));
-        return;
-      }
-    }
-
-    // TTL jaring pengaman: bersihkan marker lama (>= 14 hari tanpa aktivitas)
-    // di keluarga ini. Dipicu tiap tulis receipt — pecah batch <= 500 agar
-    // tidak melebihi batas WriteBatch Firestore saat dokumen menumpuk.
-    const STALE_RECEIPT_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 hari
-    const cutoff = new Date(Date.now() - STALE_RECEIPT_TTL_MS);
-    const stale = await familyRef.collection('receipts')
-      .where('updatedAt', '<', cutoff).limit(1000).get();
-    if (stale.empty) return;
-    const toDelete = stale.docs.filter((d) => d.id !== cloudId);
-    const BATCH_CHUNK = 500;
-    for (let i = 0; i < toDelete.length; i += BATCH_CHUNK) {
-      const batch = admin.firestore().batch();
-      toDelete.slice(i, i + BATCH_CHUNK).forEach((d) => batch.delete(d.ref));
-      await batch.commit()
-        .catch((err) => logger.warn('Hapus receipt kadaluwarsa gagal code=' + errDetail(err)));
-    }
+  async () => {
+    // No-op: marker receipts persisten. Lihat komentar di atas.
+    return;
   }
 );
 
@@ -1356,6 +1233,193 @@ exports.rotateWorkspaceInvite = onCall(async (request) => {
   };
 });
 
+// ============================================================================
+// FASE 2.3 / PRODUKSI — VERIFIKASI PLAY BILLING (server-authoritative)
+// ============================================================================
+// Konfigurasi via environment variable Functions (TIDAK dikompilasi ke APK):
+//   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = JSON service account Play Console
+//     (perlu izin Android Publisher API / financial reports view)
+//   PLAY_PACKAGE_NAME = default 'com.startupmini.nyachat'
+//   PLAY_PRO_PRODUCT_ID = default 'nyachat_pro_monthly' (HARUS sama dengan
+//     BuildConfig.PLAY_PRO_PRODUCT_ID di app)
+// Tanpa konfigurasi lengkap, callable FAIL CLOSED (failed-precondition).
+
+const PLAY_ACTIVE_STATES = new Set([
+  'SUBSCRIPTION_STATE_ACTIVE',
+  'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
+  'SUBSCRIPTION_STATE_CANCELED',
+]);
+
+function playConfig() {
+  return {
+    packageName: String(process.env.PLAY_PACKAGE_NAME || 'com.startupmini.nyachat').trim(),
+    proProductId: String(process.env.PLAY_PRO_PRODUCT_ID || 'nyachat_pro_monthly').trim(),
+  };
+}
+
+function parsePlayServiceAccount(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const o = JSON.parse(raw);
+    if (typeof o.client_email !== 'string' || !o.client_email.includes('@')) return null;
+    if (typeof o.private_key !== 'string' || !o.private_key.includes('PRIVATE KEY')) return null;
+    return { clientEmail: o.client_email, privateKey: o.private_key };
+  } catch (e) {
+    return null;
+  }
+}
+
+function base64UrlEncode(input) {
+  return Buffer.from(input).toString('base64')
+    .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+/** Bentuk JWT assertion service account untuk OAuth2 token Google (murni, teruji). */
+function buildPlayJwtAssertion(serviceAccount, nowSec = Math.floor(Date.now() / 1000)) {
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = base64UrlEncode(JSON.stringify({
+    iss: serviceAccount.clientEmail,
+    scope: 'https://www.googleapis.com/auth/androidpublisher',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: nowSec,
+    exp: nowSec + 3600,
+  }));
+  const signingInput = `${header}.${payload}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(signingInput);
+  signer.end();
+  const signature = signer.sign(serviceAccount.privateKey).toString('base64')
+    .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return `${signingInput}.${signature}`;
+}
+
+async function getPlayAccessToken(serviceAccount) {
+  const assertion = buildPlayJwtAssertion(serviceAccount);
+  const resp = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(assertion)}`,
+  });
+  if (!resp.ok) throw new Error(`oauth ${resp.status}`);
+  const body = await resp.json();
+  if (!body || typeof body.access_token !== 'string' || !body.access_token) {
+    throw new Error('oauth tanpa access_token');
+  }
+  return body.access_token;
+}
+
+/**
+ * Evaluasi entitlement dari respons Purchases.Subscriptionsv2 (murni, teruji).
+ * Aktif bila status aktif (ACTIVE/IN_GRACE_PERIOD/CANCELED masih berjalan)
+ * DAN ada lineItem untuk produk yang diminta dengan expiryTime > nowMs.
+ */
+function playSubscriptionEntitlement(purchase, expectedProductId, nowMs = Date.now(), expectedPackageName = '') {
+  if (!purchase || typeof purchase !== 'object') return { active: false, expiresAt: null };
+  if (expectedPackageName && typeof purchase.packageName === 'string' &&
+      purchase.packageName && purchase.packageName !== expectedPackageName) {
+    return { active: false, expiresAt: null };
+  }
+  const state = String(purchase.subscriptionState || '');
+  if (state && !PLAY_ACTIVE_STATES.has(state)) return { active: false, expiresAt: null };
+  const items = Array.isArray(purchase.lineItems) ? purchase.lineItems : [];
+  let expiresAt = null;
+  for (const item of items) {
+    if (!item || String(item.productId || '') !== expectedProductId) continue;
+    const exp = Date.parse(item.expiryTime || '');
+    if (!Number.isFinite(exp) || exp <= nowMs) continue;
+    if (expiresAt === null || exp > expiresAt) expiresAt = exp;
+  }
+  return expiresAt !== null ? { active: true, expiresAt } : { active: false, expiresAt: null };
+}
+
+/**
+ * FASE BILLING: verifikasi pembelian langganan Pro dari Google Play, tulis
+ * `purchases/{sha256(token)}` (anti-replay lintas akun) + `entitlements/{uid}`.
+ * Klien lalu memanggil `setWorkspacePlan` (owner) untuk mengaktifkan plan.
+ */
+exports.verifyPlayPurchase = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Harus login untuk memverifikasi pembelian.');
+  }
+  const data = request.data || {};
+  const cfg = playConfig();
+  const productId = String(data.productId || '').trim();
+  const purchaseToken = String(data.purchaseToken || '').trim();
+  if (!productId || !purchaseToken) {
+    throw new HttpsError('invalid-argument', 'Data pembelian tidak lengkap.');
+  }
+  if (productId !== cfg.proProductId) {
+    throw new HttpsError('invalid-argument', 'Produk tidak valid.');
+  }
+  if (purchaseToken.length > 4096) {
+    throw new HttpsError('invalid-argument', 'Token pembelian tidak valid.');
+  }
+  const sa = parsePlayServiceAccount(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '');
+  if (!sa) {
+    logger.warn('verifyPlayPurchase: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON belum dikonfigurasi');
+    throw new HttpsError('failed-precondition', 'Verifikasi Play Billing belum dikonfigurasi.');
+  }
+  const uid = request.auth.uid;
+  const db = admin.firestore();
+  const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
+  const purchaseRef = db.collection('purchases').doc(tokenHash);
+  const existing = await purchaseRef.get().catch(() => null);
+  if (existing && existing.exists && (existing.data() || {}).uid !== uid) {
+    throw new HttpsError('permission-denied', 'Pembelian sudah terikat ke akun lain.');
+  }
+  let accessToken;
+  try {
+    accessToken = await getPlayAccessToken(sa);
+  } catch (e) {
+    logger.warn('verifyPlayPurchase oauth gagal code=' + errDetail(e));
+    throw new HttpsError('failed-precondition', 'Gagal memverifikasi pembelian.');
+  }
+  const url = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
+    encodeURIComponent(cfg.packageName) + '/purchases/subscriptionsv2/tokens/' +
+    encodeURIComponent(purchaseToken);
+  let resp;
+  try {
+    resp = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  } catch (e) {
+    logger.warn('verifyPlayPurchase fetch gagal code=' + errDetail(e));
+    throw new HttpsError('failed-precondition', 'Gagal memverifikasi pembelian.');
+  }
+  if (!resp.ok) {
+    logger.warn('verifyPlayPurchase api status=' + resp.status);
+    throw new HttpsError('failed-precondition', 'Pembelian tidak valid.');
+  }
+  const body = await resp.json().catch(() => null);
+  const now = Date.now();
+  const ent = playSubscriptionEntitlement(body, productId, now, cfg.packageName);
+  if (!ent.active) {
+    throw new HttpsError('failed-precondition', 'Langganan tidak aktif.');
+  }
+  const purchaseData = { uid, productId, tokenHash, verifiedAt: now, expiresAt: ent.expiresAt };
+  const entitlementData = {
+    active: true,
+    plan: PLAN_PRO,
+    productId,
+    expiresAt: ent.expiresAt,
+    updatedAt: now,
+    source: 'play',
+  };
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(purchaseRef);
+      if (snap.exists && (snap.data() || {}).uid !== uid) {
+        throw new HttpsError('permission-denied', 'Pembelian sudah terikat ke akun lain.');
+      }
+      tx.set(purchaseRef, purchaseData, { merge: true });
+      tx.set(db.collection('entitlements').doc(uid), entitlementData, { merge: true });
+    });
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    logger.warn('verifyPlayPurchase simpan gagal code=' + errDetail(e));
+    throw new HttpsError('failed-precondition', 'Gagal menyimpan entitlement.');
+  }
+  return { ok: true, plan: PLAN_PRO, expiresAt: ent.expiresAt };
+});
+
 /**
  * setWorkspacePlan — satu-satunya jalan mengubah plan workspace. Klien TIDAK
  * boleh menulis field `plan` sendiri (rules ditutup).
@@ -1568,9 +1632,10 @@ exports.cleanupDeletedFamily = onDocumentDeleted(
 /**
  * cleanupOnMemberRemoved — saat anggota dikeluarkan atau keluar workspace:
  *  1) Hapus dokumen `devices` dan `e2eeKeys` milik uid tersebut agar perangkatnya
- *     tidak menahan pesan ephemeral berikutnya atau menyimpan wrap usang.
- *  2) Evaluasi ulang pesan E2EE (`msgVersion=1`) dan `receipts` terhadap anggota
- *     dan perangkat aktif tersisa.
+ *     tidak lagi menerima wrap/pesan berikutnya dan tidak menyimpan wrap usang.
+ *  2) Evaluasi ulang `receipts` yang mungkin sudah dibaca semua anggota aktif
+ *     tersisa. Riwayat pesan E2EE TIDAK dihapus (persisten untuk anggota yang
+ *     tersisa; uid yang keluar sudah kehilangan akses via rules).
  */
 exports.cleanupOnMemberRemoved = onDocumentDeleted(
   'families/{familyId}/members/{uid}',
@@ -1580,9 +1645,8 @@ exports.cleanupOnMemberRemoved = onDocumentDeleted(
     const db = admin.firestore();
     const familyRef = db.collection('families').doc(familyId);
 
-    const [familySnap, membersSnap, removedDevicesSnap, removedKeysSnap] = await Promise.all([
+    const [familySnap, removedDevicesSnap, removedKeysSnap] = await Promise.all([
       familyRef.get(),
-      familyRef.collection('members').get(),
       familyRef.collection('devices').where('uid', '==', removedUid).get(),
       familyRef.collection('e2eeKeys').where('uid', '==', removedUid).get(),
     ]);
@@ -1607,57 +1671,9 @@ exports.cleanupOnMemberRemoved = onDocumentDeleted(
       }
     }
 
-    if (!familySnap.exists || membersSnap.empty) return;
-    const activeUids = membersSnap.docs.map((d) => d.id);
-    const remainingDevicesSnap = await familyRef.collection('devices').get();
-    const now = Date.now();
-
-    // 1) Evaluasi ulang pesan E2EE yang menunggu ACK anggota/perangkat yang baru keluar.
-    const encryptedMsgs = await familyRef.collection('messages')
-      .where('msgVersion', '==', 1).limit(200).get();
-    for (const msgDoc of encryptedMsgs.docs) {
-      const deliveriesSnap = await msgDoc.ref.collection('deliveries').get();
-      const acked = new Set(deliveriesSnap.docs.map((d) => d.id));
-      if (!isMessageFullyAcked(membersSnap.docs, remainingDevicesSnap.docs, acked, now)) {
-        continue;
-      }
-
-      const refsToDelete = [msgDoc.ref, ...deliveriesSnap.docs.map((d) => d.ref)];
-      const BATCH_CHUNK = 500;
-      for (let i = 0; i < refsToDelete.length; i += BATCH_CHUNK) {
-        const batch = db.batch();
-        refsToDelete.slice(i, i + BATCH_CHUNK).forEach((r) => batch.delete(r));
-        await batch.commit()
-          .catch((err) => logger.warn('cleanupOnMemberRemoved hapus pesan gagal code=' + errDetail(err)));
-      }
-      const msgData = msgDoc.data() || {};
-      if (typeof msgData.imageUrl === 'string' && msgData.imageUrl.length > 0) {
-        const storagePath = `families/${familyId}/messages/${msgDoc.id}.jpg`;
-        await admin.storage().bucket().file(storagePath).delete()
-          .catch((err) => {
-            if (err && Number(err.code) !== 404) {
-              logger.warn('cleanupOnMemberRemoved hapus Storage gagal code=' + errDetail(err));
-            }
-          });
-      }
-    }
-
-    // 2) Evaluasi ulang receipts yang mungkin sudah dibaca semua anggota aktif tersisa.
-    const receiptsSnap = await familyRef.collection('receipts').limit(200).get();
-    const staleReceipts = receiptsSnap.docs.filter((doc) => {
-      const d = doc.data() || {};
-      const senderUid = typeof d.senderUid === 'string' ? d.senderUid : '';
-      const readBy = Array.isArray(d.readBy) ? d.readBy : [];
-      if (!senderUid) return false;
-      const others = activeUids.filter((id) => id !== senderUid);
-      return others.length > 0 && others.every((id) => readBy.includes(id));
-    });
-    for (let i = 0; i < staleReceipts.length; i += 500) {
-      const batch = db.batch();
-      staleReceipts.slice(i, i + 500).forEach((doc) => batch.delete(doc.ref));
-      await batch.commit()
-        .catch((err) => logger.warn('cleanupOnMemberRemoved hapus receipt gagal code=' + errDetail(err)));
-    }
+    // Riwayat pesan + marker receipts dibiarkan persisten (r1.8): anggota yang
+    // tersisa masih membutuhkannya, dan uid yang keluar tidak lagi lolos
+    // firestore.rules.
   }
 );
 
@@ -1673,19 +1689,21 @@ Object.defineProperty(exports, '__testables', {
     allowCallDurable,
     tokenOf,
     toMillisOrNull,
-    isMessageFullyAcked,
     sendMulticastAndCleanup,
     isValidPin,
     isValidPinForAttempt,
     generateRandomInviteCode,
     recordPinAttempt,
     PERMANENT_FCM_TOKEN_ERRORS,
-    DEVICE_ACTIVE_WINDOW_MS,
     GEMINI_MODELS,
     FREE_MODELS,
     PIN_ATTEMPT_GRACE_COUNT,
     PIN_ATTEMPT_SHORT_COOLDOWN_MS,
     PIN_ATTEMPT_COOLDOWN_MS,
     PIN_ATTEMPT_MAX,
+    parsePlayServiceAccount,
+    buildPlayJwtAssertion,
+    playSubscriptionEntitlement,
+    playConfig,
   },
 });

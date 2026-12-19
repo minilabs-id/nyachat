@@ -2,35 +2,16 @@
   "name": "nyachat",
   "version": "1.0.0",
   "private": true,
-  "description": "Tooling lint untuk file Firebase Security Rules (firestore.rules) — tanpa emulator/project.",
+  "description": "Tooling lint & test Firebase Security Rules (firestore.rules, storage.rules) — tanpa project Firebase.",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 3000",
-    "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "lint": "eslint src --max-warnings 0",
-    "typecheck": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules storage.rules",
     "test:rules": "firebase emulators:exec --project demo-nyachat-rules --only firestore,storage \"node --test rules.test.mjs\""
   },
-  "dependencies": {
-    "lucide-react": "^0.475.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
   "devDependencies": {
-    "@eslint/js": "^9.22.0",
     "@firebase/eslint-plugin-security-rules": "0.0.2",
     "@firebase/rules-unit-testing": "^5.0.2",
-    "@tailwindcss/vite": "^4.0.12",
-    "@types/react": "^19.0.10",
-    "@types/react-dom": "^19.0.4",
-    "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.22.0",
-    "eslint-plugin-react-hooks": "^5.2.0",
-    "firebase": "^12.19.0",
-    "tailwindcss": "^4.0.12",
-    "typescript": "^5.7.3",
-    "typescript-eslint": "^8.26.1"
+    "firebase": "^12.19.0"
   }
 }

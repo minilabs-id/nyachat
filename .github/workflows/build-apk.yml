@@ -232,4 +232,22 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: ./gradlew :app:connectedGithubDebugAndroidTest --no-daemon
+          # r1.9: logcat disimpan untuk diagnosa kegagalan instrumen (SQLCipher dsb.)
+          # dan laporan HTML/XML diunggah bila test gagal.
+          script: |
+            mkdir -p build/android-logs
+            adb logcat -c || true
+            ./gradlew :app:connectedGithubDebugAndroidTest --no-daemon || STATUS=$?
+            adb logcat -d -v time > build/android-logs/logcat.txt || true
+            exit ${STATUS:-0}
+
+      - name: Upload instrumented test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumented-test-reports
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+            build/android-logs/
+          if-no-files-found: ignore

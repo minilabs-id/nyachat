@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
 import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * FASE 1.1 — enkripsi database lokal Room dengan SQLCipher.
@@ -12,11 +13,14 @@ import java.io.File
  * - Native library `sqlcipher` wajib dimuat eksplisit sebelum API SQLCipher
  *   dipakai (lihat README sqlcipher-android).
  * - Database lama (plaintext) dimigrasikan NON-DESTRUKTIF: salin file (setelah
- *   checkpoint WAL) ke temp → buka temp dengan SQLCipher kunci kosong (membaca
- *   plaintext) → `ATTACH` file terenkripsi + `sqlcipher_export` → verifikasi
- *   dengan passphrase → rename atomik menggantikan file lama.
- * - Jika migrasi gagal, file plaintext asli TIDAK dirusak dan pemanggil bisa
- *   fallback membuka plaintext (dicoba lagi pada peluncuran berikutnya).
+ *   checkpoint WAL) ke temp → buka temp dengan SQLCipher **tanpa kunci** → file
+ *   tetap plaintext (SQLCipher tidak menyentuh header saat kunci kosong), lalu
+ *   kunci koneksi dengan `PRAGMA rekey` → seluruh halaman ditulis ulang
+ *   terenkripsi secara atomik → verifikasi dengan passphrase → rename atomik.
+ * - Jalur cadangan: buka salinan plaintext dengan kunci kosong, ATTACH file
+ *   terenkripsi + `sqlcipher_export`. Dipakai bila rekey tidak memberi hasil.
+ * - Jika semua jalur gagal, file plaintext asli TIDAK dirusak dan pemanggil
+ *   bisa fallback membuka plaintext (dicoba lagi pada peluncuran berikutnya).
  */
 object DatabaseEncryption {
     private const val TAG = "DatabaseEncryption"
@@ -76,38 +80,28 @@ object DatabaseEncryption {
             }
         }.onFailure { Log.w(TAG, "Checkpoint WAL dilewati: ${it.message}") }
 
-        // 2) Salin database plaintext ke file kerja. SQLite selalu menulis
-        //    header "SQLite format 3" di awal file; SQLCipher yang membuka
-        //    file ini dengan kunci kosong akan memperlakukannya sebagai
-        //    SQLite biasa, lalu ATTACH + sqlcipher_export menulis file baru
-        //    yang terenkripsi.
-        file.copyTo(sourceCopy, overwrite = true)
-
-        // 3) Ekspor ke database terenkripsi baru.
-        var source: SQLiteDatabase? = null
-        try {
-            source = openSqlCipherPlaintext(sourceCopy)
-            val escapedPass = passphrase.replace("'", "''")
-            val escapedPath = tempEncrypted.absolutePath.replace("'", "''")
-            source.rawExecSQL("ATTACH DATABASE '$escapedPath' AS encrypted KEY '$escapedPass'")
-            source.rawExecSQL("SELECT sqlcipher_export('encrypted')")
-            source.rawExecSQL("DETACH DATABASE encrypted")
-        } finally {
-            runCatching { source?.close() }
+        // 2) Siapkan file hasil terenkripsi. Coba rekey in-place pada salinan
+        //    (via `PRAGMA rekey`); bila gagal, coba sqlcipher_export.
+        var produced = false
+        if (tryRekey(file, sourceCopy, tempEncrypted, passphrase) &&
+            isEncryptedDatabase(tempEncrypted, passphrase)
+        ) {
+            produced = true
+        } else {
             sourceCopy.delete()
+            produced = tryExport(file, sourceCopy, tempEncrypted, passphrase) &&
+                isEncryptedDatabase(tempEncrypted, passphrase)
         }
+        sourceCopy.delete()
 
-        // 4) Validasi hasil: file ada, tidak kosong, BUKAN plaintext, dan dapat
-        //    dibuka memakai passphrase.
-        if (!tempEncrypted.isFile || tempEncrypted.length() == 0L ||
-            DatabaseFileFormat.isPlaintextSqlite(tempEncrypted) ||
-            !isEncryptedDatabase(tempEncrypted, passphrase)
+        if (!produced || !tempEncrypted.isFile || tempEncrypted.length() == 0L ||
+            DatabaseFileFormat.isPlaintextSqlite(tempEncrypted)
         ) {
             tempEncrypted.delete()
             throw IllegalStateException("Ekspor SQLCipher gagal diverifikasi")
         }
 
-        // 5) Ganti file lama: rename ke backup → rename temp ke nama asli →
+        // 3) Ganti file lama: rename ke backup → rename temp ke nama asli →
         //    hapus backup + sidecar WAL/SHM lama. Bila rename kedua gagal,
         //    kembalikan backup agar data lama tetap dapat dibuka.
         if (!file.renameTo(backup)) {
@@ -128,18 +122,72 @@ object DatabaseEncryption {
     }
 
     /**
-     * Buka file plaintext dengan SQLCipher kunci kosong. Pada sebagian versi
-     * SQLCipher, kunci kosong tetap membuka file sebagai plaintext; bila tidak
-     * (file dianggap terenkripsi/rusak), lempar agar fallback dipakai pemanggil.
+     * Jalur 1: salin plaintext ke [workCopy], buka dengan SQLCipher tanpa kunci
+     * (SQLCipher tidak mengenkripsi file yang belum punya header SQLCipher),
+     * lalu `PRAGMA rekey` ke [passphrase]. SQLite menulis ulang semua halaman
+     * secara atomik ke file kerja; hasilnya [workCopy] terenkripsi. Caller
+     * memindahkan file hasil via rename di akhir (lihat [migratePlaintextToEncrypted]).
      */
-    private fun openSqlCipherPlaintext(sourceCopy: File): SQLiteDatabase {
-        return SQLiteDatabase.openDatabase(
-            sourceCopy.absolutePath,
-            "",
-            null,
-            SQLiteDatabase.OPEN_READWRITE,
-            null
-        )
+    private fun tryRekey(original: File, workCopy: File, outFile: File, passphrase: String): Boolean {
+        return runCatching {
+            original.copyTo(workCopy, overwrite = true)
+            val escapedPass = passphrase.replace("'", "''")
+            val db = SQLiteDatabase.openDatabase(
+                workCopy.absolutePath,
+                "",
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null
+            )
+            try {
+                db.rawExecSQL("PRAGMA rekey = '$escapedPass'")
+                db.rawQuery("SELECT count(*) FROM sqlite_master", null).use { it.moveToFirst() }
+            } finally {
+                runCatching { db.close() }
+            }
+            if (workCopy.renameTo(outFile)) true else {
+                workCopy.copyTo(outFile, overwrite = true)
+                workCopy.delete()
+                true
+            }
+        }.getOrElse { t ->
+            Log.w(TAG, "Rekey salinan gagal: ${t.message}")
+            false
+        }
+    }
+
+    /**
+     * Jalur 2: salin plaintext ke [workCopy] (juga menyegarkan file utama agar
+     * tidak ada WAL), lalu salin lagi ke [workCopy] sebagai header SQLite yang
+     * bersih, buka dengan SQLCipher tanpa kunci ("membaca plaintext lewat
+     * SQLCipher"), ATTACH file [outFile] dengan KEY lalu `sqlcipher_export`.
+     */
+    private fun tryExport(original: File, workCopy: File, outFile: File, passphrase: String): Boolean {
+        return runCatching {
+            if (workCopy.exists()) workCopy.delete()
+            original.copyTo(workCopy, overwrite = true)
+            if (outFile.exists()) outFile.delete()
+            val escapedPass = passphrase.replace("'", "''")
+            val escapedPath = outFile.absolutePath.replace("'", "''")
+            val src = SQLiteDatabase.openDatabase(
+                workCopy.absolutePath,
+                "",
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null
+            )
+            try {
+                src.rawExecSQL("ATTACH DATABASE '$escapedPath' AS encrypted KEY '$escapedPass'")
+                src.rawExecSQL("SELECT sqlcipher_export('encrypted')")
+                src.rawExecSQL("DETACH DATABASE encrypted")
+            } finally {
+                runCatching { src.close() }
+            }
+            outFile.isFile && outFile.length() > 0
+        }.getOrElse { t ->
+            Log.w(TAG, "sqlcipher_export gagal: ${t.message}")
+            false
+        }
     }
 
     /** Verifikasi file dapat dibuka dengan passphrase (SQLCipher) dan bukan plaintext. */

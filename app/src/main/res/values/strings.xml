@@ -521,6 +521,8 @@
     <string name="plan_upgrade_body">Paket Gratis maksimal %1$d anggota. Upgrade ke Pro untuk menambah hingga %2$d anggota.</string>
     <string name="plan_upgrade_now">Upgrade Sekarang</string>
     <string name="plan_upgrade_later">Nanti Saja</string>
+    <string name="plan_upgrade_spark_unavailable">Upgrade Pro belum tersedia di mode ini. Paket Gratis tetap bisa dipakai penuh.</string>
+    <string name="invite_code_spark_hint">Kode undangan tersimpan langsung di workspace — bagikan ke anggota baru, atau tekan Rotasi untuk mengganti.</string>
     <!-- Audit H3: plan diubah server-authoritative;upgrade ditolak bila belum ada entitlement. -->
     <string name="plan_upgrade_failed">Upgrade belum tersedia. Pastikan langganan Pro aktif pada akun Google kamu, lalu coba lagi.</string>
     <!-- FASE BILLING: Play Billing -->

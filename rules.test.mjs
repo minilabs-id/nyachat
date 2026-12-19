@@ -47,41 +47,95 @@ test.after(async () => {
   await testEnv.cleanup();
 });
 
-test('families.create enforces valid pinClaim and blocks client-side plan escalation', async () => {
+test('Spark families.create: PIN/UUID oleh pemilik sendiri tanpa claimToken, plan tetap free', async () => {
   const ownerCtx = googleCtx('owner1');
   const db = ownerCtx.firestore();
-  const futureMs = Date.now() + 300_000;
 
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'pinClaims/12345678'), {
-      uid: 'owner1',
-      token: 'valid-claim-tok',
-      expiresAt: new Date(futureMs),
-    });
-  });
-
-  await assertFails(
-    setDoc(doc(db, 'families/12345678'), {
-      ownerId: 'owner1',
-      plan: 'pro',
-      claimToken: 'valid-claim-tok',
-    })
-  );
-
-  await assertFails(
-    setDoc(doc(db, 'families/12345678'), {
-      ownerId: 'owner1',
-      plan: 'free',
-      claimToken: 'wrong-tok',
-    })
-  );
-
+  // SPARK (r1.9): create keluarga langsung dari klien — tanpa pinClaims/claimToken.
   await assertSucceeds(
     setDoc(doc(db, 'families/12345678'), {
       ownerId: 'owner1',
       plan: 'free',
       name: 'Rumah',
-      claimToken: 'valid-claim-tok',
+      inviteCode: 'ABCD2345',
+      inviteExpiresAt: Date.now() + 86400000,
+    })
+  );
+
+  // UUID v4 juga diterima sebagai id workspace.
+  await assertSucceeds(
+    setDoc(doc(db, 'families/0b4e7c1a-2d3f-4a5b-8c6d-7e8f9a0b1c2d'), {
+      ownerId: 'owner1',
+      plan: 'free',
+    })
+  );
+
+  // Plan berbayar tetap ditolak (server-authoritative).
+  await assertFails(
+    setDoc(doc(db, 'families/23456789'), {
+      ownerId: 'owner1',
+      plan: 'pro',
+    })
+  );
+
+  // Mencatut ownerId orang lain ditolak.
+  await assertFails(
+    setDoc(doc(db, 'families/34567890'), {
+      ownerId: 'other-uid',
+      plan: 'free',
+    })
+  );
+
+  // Id bukan 8 digit / UUID ditolak.
+  await assertFails(
+    setDoc(doc(db, 'families/abc'), { ownerId: 'owner1', plan: 'free' })
+  );
+
+  // Update nama + rotasi kode undangan oleh owner diperbolehkan. Owner harus
+  // menjadi anggota dulu (member doc) — isOwner() membaca member/{auth.uid}.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'families/12345678/members/owner1'), {
+      uid: 'owner1',
+      role: 'owner',
+    });
+  });
+  await assertSucceeds(
+    updateDoc(doc(db, 'families/12345678'), {
+      name: 'Rumah Baru',
+      inviteCode: 'ZZZZ9999',
+    })
+  );
+  await assertFails(updateDoc(doc(db, 'families/12345678'), { plan: 'pro' }));
+});
+
+test('Spark joinRequests: pemohon non-anggota bisa meminta gabung tanpa pinAttempts', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'families/12345678'), { ownerId: 'owner1', plan: 'free' });
+    await setDoc(doc(adminDb, 'families/12345678/members/owner1'), { uid: 'owner1', role: 'owner' });
+  });
+  const joinerDb = googleCtx('joiner').firestore();
+  await assertSucceeds(
+    setDoc(doc(joinerDb, 'families/12345678/joinRequests/joiner'), {
+      uid: 'joiner',
+      name: 'Joiner',
+      email: 'joiner@example.com',
+      requestedAt: Date.now(),
+    })
+  );
+  // Anggota lama tidak boleh minta gabung lagi.
+  await assertFails(
+    setDoc(doc(googleCtx('owner1').firestore(), 'families/12345678/joinRequests/owner1'), {
+      uid: 'owner1',
+      requestedAt: Date.now(),
+    })
+  );
+  // Owner approve: menulis member doc orang lain (rules owner sudah mengizinkan).
+  await assertSucceeds(
+    setDoc(doc(googleCtx('owner1').firestore(), 'families/12345678/members/joiner'), {
+      uid: 'joiner',
+      role: 'member',
+      name: 'Joiner',
     })
   );
 });

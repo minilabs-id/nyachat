@@ -50,26 +50,35 @@ service cloud.firestore {
     //     PIN squatting LANGSUNG dari klien kini DITUTUP — create wajib menyertakan
     //     `claimToken` yang diterbitkan Cloud Function `reservePin` lewat dokumen
     //     pinClaims/{familyId} (uid + token cocok, belum kedaluwarsa).
+    // SPARK (r1.9): Cloud Functions tidak tersedia di paket gratis — alur
+    // workspace (buat, join, setujui, keluar, rotasi kode) berjalan lewat
+    // Firestore langsung. CREATE keluarga TIDAK lagi menuntut claimToken/pinClaims,
+    // melainkan cukup ownerId == auth.uid + id 8 digit angka atau UUID v4.
     match /families/{familyId} {
       allow read: if signedInGoogle() && (isMember(familyId) || isOwner(familyId));
       allow create: if signedInGoogle()
-        && familyId.matches('^[0-9]{8}$')
+        && (familyId.matches('^[0-9]{8}$') || familyId.matches('^[0-9a-fA-F-]{36}$'))
         && request.resource.data.ownerId == request.auth.uid
         && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
         && (!('name' in request.resource.data)
             || (request.resource.data.name is string && request.resource.data.name.size() <= 100))
-        && request.resource.data.claimToken is string
-        && exists(/databases/$(database)/documents/pinClaims/$(familyId))
-        && get(/databases/$(database)/documents/pinClaims/$(familyId)).data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/pinClaims/$(familyId)).data.token == request.resource.data.claimToken
-        && get(/databases/$(database)/documents/pinClaims/$(familyId)).data.expiresAt > request.time;
-      // AUDIT H3: update doc keluarga dibatasi HANYA field 'name' (rename workspace).
-      // 'plan' dan 'activeInviteCode' adalah SERVER-AUTHORITATIVE — hanya diubah
-      // lewat callable Cloud Function, bukan lewat write klien langsung.
+        && (!('inviteCode' in request.resource.data)
+            || (request.resource.data.inviteCode is string
+                && request.resource.data.inviteCode.matches('^[A-Z0-9]{6,12}$')))
+        && (!('inviteExpiresAt' in request.resource.data)
+            || request.resource.data.inviteExpiresAt is number);
+      // Update oleh OWNER: nama workspace + rotasi kode undangan (Spark).
+      // 'plan' dan 'ownerId' tetap immutable (tidak boleh dieksploitasi klien).
       allow update: if signedInGoogle() && isOwner(familyId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'inviteCode', 'inviteExpiresAt'])
         && (!('name' in request.resource.data)
-            || (request.resource.data.name is string && request.resource.data.name.size() <= 100));
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 100))
+        && (!('inviteCode' in request.resource.data)
+            || (request.resource.data.inviteCode is string
+                && request.resource.data.inviteCode.matches('^[A-Z0-9]{6,12}$')))
+        && (!('inviteExpiresAt' in request.resource.data)
+            || request.resource.data.inviteExpiresAt is number);
       allow delete: if signedInGoogle() && isOwner(familyId);
     }
 
@@ -206,6 +215,10 @@ service cloud.firestore {
     // pemohon) — maks 9 percobaan & jeda >= 5 menit sejak percobaan terakhir.
     // Counter dikelola Cloud Function `registerPinAttempt`; klien tidak bisa
     // menghapusnya, jadi delete + recreate joinRequest tidak mengulang cooldown.
+    // SPARK (r1.9): CREATE joinRequest tidak lagi menuntut pinAttempts/
+    // registerPinAttempt (Cloud Function). Rate-limit dipindah ke limiter lokal
+    // di klien (PinAttemptLimiter); rules tetap menvalidasi uid, keberadaan
+    // keluarga, belum jadi anggota, dan jendela waktu requestedAt.
     match /families/{familyId}/joinRequests/{uid} {
       allow create: if signedInGoogle()
         && request.auth.uid == uid
@@ -216,12 +229,10 @@ service cloud.firestore {
         && request.resource.data.requestedAt is number
         && request.resource.data.requestedAt <= request.time.toMillis() + 300000
         && request.resource.data.requestedAt >= request.time.toMillis() - 90000000
-        && exists(/databases/$(database)/documents/pinAttempts/$(request.auth.uid))
-        && get(/databases/$(database)/documents/pinAttempts/$(request.auth.uid)).data.count <= 8;
-        // Cooldown 5 menit sengaja TIDAK dicek di sini: callable
-        // registerPinAttempt dipanggil tepat sebelum create ini, sehingga
-        // lastAttemptAt selalu ≈ request.time. Cooldown ditegakkan penuh di
-        // callable (resource-exhausted), rules hanya membatasi jumlah total.
+        && (!('name' in request.resource.data) || request.resource.data.name is string)
+        && (!('email' in request.resource.data) || request.resource.data.email is string)
+        && (!('photoUrl' in request.resource.data) || request.resource.data.photoUrl is string)
+        && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string);
       allow update: if signedInGoogle()
         && (isOwner(familyId)
             || (request.auth.uid == uid

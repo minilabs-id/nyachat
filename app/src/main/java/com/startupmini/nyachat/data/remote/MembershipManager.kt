@@ -283,6 +283,11 @@ object MembershipManager {
      */
     const val JOIN_DECISION_TIMEOUT_MS = 30 * 60 * 1000L
 
+    /** SPARK (r1.9): field kode undangan di doc keluarga (tanpa Cloud Functions). */
+    private const val FIELD_INVITE_CODE = "inviteCode"
+    private const val FIELD_INVITE_EXPIRES_AT = "inviteExpiresAt"
+    private const val INVITE_DEFAULT_TTL_HOURS = 168
+
     // Daftar anggota & permintaan bergabung — dikonsumsi UI (layar Kelola Anggota).
     private val _members = MutableStateFlow<List<FamilyMember>>(emptyList())
     val members: StateFlow<List<FamilyMember>> = _members.asStateFlow()
@@ -543,9 +548,10 @@ object MembershipManager {
                 if ((d[Constants.Fields.PLAN] as? String) == Constants.Plans.PRO)
                     Constants.Plans.PRO
                 else Constants.Plans.FREE
+            // SPARK (r1.9): kode undangan sekarang field `inviteCode` (ditulis klien).
             _activeInviteCode.value =
-                (d[Constants.Fields.ACTIVE_INVITE_CODE] as? String)?.trim()?.uppercase()
-                    ?.takeIf { it.isNotBlank() }
+                ((d[FIELD_INVITE_CODE] as? String) ?: (d[Constants.Fields.ACTIVE_INVITE_CODE] as? String))
+                    ?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
         }
         if (role != Constants.Roles.OWNER) return
         listenJoinRequests(famRef)
@@ -760,15 +766,13 @@ object MembershipManager {
      * "1 akun = 1 workspace" (klien tidak bisa lagi squat PIN / menumpuk workspace).
      * Return null bila reservasi gagal — pemanggil harus menggagalkan create.
      */
-    private suspend fun reservePinToken(pin: String): String? =
-        runCatching {
-            val data = FirebaseFunctions.getInstance()
-                .getHttpsCallable("reservePin")
-                .call(mapOf("familyId" to pin))
-                .await().data
-            (data as? Map<*, *>)?.get("token")?.toString()?.takeIf { it.isNotBlank() }
-        }.onFailure { Log.w(TAG, "reservePin gagal: ${it.message}") }
-            .getOrNull()
+    /**
+     * SPARK (r1.9): Cloud Functions tidak tersedia di paket gratis — reservasi
+     * PIN/claimToken dihapus. Kontrak lama diganti token klien acak yang tetap
+     * ditulis ke payload create (kompatibel dengan rules Spark yang tidak lagi
+     * membaca pinClaims).
+     */
+    private fun localClaimToken(): String = java.util.UUID.randomUUID().toString()
 
     /**
      * Tulis member doc diri sendiri bila belum ada (bootstrap & migrasi workspace
@@ -855,12 +859,11 @@ object MembershipManager {
                 val fam = famRef.get().await()
                 ownedByMe = fam.exists() && fam.getString(Constants.Fields.OWNER_ID) == uid
                 if (!fam.exists()) {
-                    // M12: reservasi PIN dulu — token WAJIB ikut di payload create.
-                    val token = reservePinToken(pin) ?: return@runCatching OwnerSetupResult.FAILED
+                    // SPARK (r1.9): create langsung dari klien (tanpa reservePin).
                     famRef.set(
                         mapOf(
                             Constants.Fields.OWNER_ID to uid,
-                            Constants.Fields.CLAIM_TOKEN to token,
+                            Constants.Fields.CLAIM_TOKEN to localClaimToken(),
                             Constants.Fields.CREATED_AT to FieldValue.serverTimestamp(),
                             // r1.6.0: default nama & plan workspace baru.
                             Constants.Fields.NAME to Constants.Defaults.FAMILY_NAME,
@@ -874,12 +877,11 @@ object MembershipManager {
                 // Belum jadi anggota → dokumen tidak bisa dibaca (rules).
                 if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
                 try {
-                    // M12: jalur create saat baca doc ditolak rules — tetap reservasi dulu.
-                    val token = reservePinToken(pin) ?: return@runCatching OwnerSetupResult.FAILED
+                    // SPARK (r1.9): create langsung dari klien (tanpa reservePin).
                     famRef.set(
                         mapOf(
                             Constants.Fields.OWNER_ID to uid,
-                            Constants.Fields.CLAIM_TOKEN to token,
+                            Constants.Fields.CLAIM_TOKEN to localClaimToken(),
                             Constants.Fields.CREATED_AT to FieldValue.serverTimestamp(),
                             // r1.6.0: default nama & plan workspace baru.
                             Constants.Fields.NAME to Constants.Defaults.FAMILY_NAME,
@@ -908,9 +910,11 @@ object MembershipManager {
     // ======================= FASE 2.1: workspace UUID + kode undangan =======================
 
     /**
-     * Buat workspace baru lewat callable `createWorkspace`: server membangkitkan
-     * workspaceId UUID v4 permanen + kode undangan, membuat doc keluarga/member/
-     * undangan secara atomik. Guard "1 akun = 1 workspace owner" dipertahankan.
+     * SPARK (r1.9): buat workspace baru LANGSUNG di Firestore (tanpa callable
+     * `createWorkspace`). Workspace id = UUID v4, kode undangan = 8 karakter
+     * A-Z/0-9 acak (masuk field `inviteCode`), berlaku 7 hari. Dokumen keluarga
+     * + member owner ditulis atomik lewat batch. Guard "1 akun = 1 workspace
+     * owner" dipertahankan di klien.
      */
     suspend fun createWorkspaceWithInvite(
         familyName: String? = null,
@@ -935,38 +939,67 @@ object MembershipManager {
 
         val user = FirebaseAuth.getInstance().currentUser
         val fcmToken = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
-        val payload = hashMapOf<String, Any>()
         val cleanOwnerName = ownerName.trim().ifBlank { user?.displayName.orEmpty() }
-        if (cleanOwnerName.isNotBlank()) payload["ownerName"] = cleanOwnerName
-        familyName?.trim()?.takeIf { it.isNotBlank() }?.let { payload["name"] = it }
-        user?.email?.takeIf { it.isNotBlank() }?.let { payload["ownerEmail"] = it }
-        user?.photoUrl?.toString()?.takeIf { it.isNotBlank() }?.let { payload["ownerPhotoUrl"] = it }
-        fcmToken?.takeIf { it.isNotBlank() }?.let { payload["fcmToken"] = it }
+            .ifBlank { Constants.Defaults.LABEL }
+        val workspaceId = java.util.UUID.randomUUID().toString().lowercase()
+        val inviteCode = generateInviteCode()
+        val expiresAt = System.currentTimeMillis() + INVITE_DEFAULT_TTL_HOURS * 3_600_000L
 
         return try {
-            val res = FirebaseFunctions.getInstance()
-                .getHttpsCallable("createWorkspace")
-                .call(payload)
-                .await()
-            val data = res.data as? Map<*, *> ?: return CreateWorkspaceResult.Failed
-            val workspaceId = (data["workspaceId"] as? String)?.trim().orEmpty()
-            val inviteCode = (data["inviteCode"] as? String)?.trim()?.uppercase().orEmpty()
-            val expiresAt = (data["expiresAt"] as? Number)?.toLong() ?: 0L
-            if (workspaceId.isBlank() || !WorkspaceCodeFormat.isValidInviteCode(inviteCode)) {
-                return CreateWorkspaceResult.Failed
-            }
+            val famRef = db().collection(Constants.Collections.FAMILIES).document(workspaceId)
+            val memberRef = famRef.collection(Constants.Collections.MEMBERS).document(uid)
+            val batch = db().batch()
+            batch.set(
+                famRef,
+                nonNullMap(
+                    Constants.Fields.OWNER_ID to uid,
+                    Constants.Fields.NAME to (familyName?.trim()?.takeIf { it.isNotBlank() }
+                        ?: Constants.Defaults.FAMILY_NAME),
+                    Constants.Fields.PLAN to Constants.Plans.FREE,
+                    Constants.Fields.CLAIM_TOKEN to localClaimToken(),
+                    FIELD_INVITE_CODE to inviteCode,
+                    FIELD_INVITE_EXPIRES_AT to expiresAt,
+                    Constants.Fields.CREATED_AT to FieldValue.serverTimestamp()
+                )
+            )
+            batch.set(
+                memberRef,
+                nonNullMap(
+                    Constants.Fields.UID to uid,
+                    Constants.Fields.EMAIL to user?.email,
+                    Constants.Fields.NAME to cleanOwnerName,
+                    Constants.Fields.ROLE to ROLE_OWNER,
+                    Constants.Fields.LABEL to cleanOwnerName,
+                    Constants.Fields.PHOTO_URL to user?.photoUrl?.toString(),
+                    Constants.Fields.FCM_TOKEN to fcmToken,
+                    Constants.Fields.ADDED_AT to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
             CreateWorkspaceResult.Success(workspaceId, inviteCode, expiresAt)
         } catch (e: Exception) {
-            Log.w(TAG, "createWorkspace gagal: ${e.message}")
-            recordFunctionFailure(e)
+            Log.w(TAG, "createWorkspace (Spark) gagal: ${e.message}")
+            recordFailure(e)
             CreateWorkspaceResult.Failed
         }
     }
 
+    /** Kode undangan acak 8 karakter dari alfabet tanpa ambigu (tanpa 0/O/1/I). */
+    private fun generateInviteCode(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val rnd = java.security.SecureRandom()
+        return buildString {
+            repeat(8) { append(alphabet[rnd.nextInt(alphabet.length)]) }
+        }
+    }
+
     /**
-     * Kirim permintaan bergabung memakai kode undangan (atau PIN legacy 6–8
-     * digit). Server menegakkan rate-limit, validasi undangan, kapasitas &
-     * menulis joinRequest ke workspace yang benar tanpa membocorkan ID-nya.
+     * SPARK (r1.9): kirim permintaan bergabung LANGSUNG ke Firestore (tanpa
+     * callable `resolveAndRequestJoin`). Input ditafsirkan sebagai:
+     *  - PIN 6–8 digit  → dipakai sebagai id keluarga;
+     *  - kode undangan 6–12 A-Z/0-9 → dicari di keluarga yang kode undangannya cocok
+     *    (query collectionGroup butuh index; fallback: coba `families/{code}`).
+     * Tulis `joinRequests/{uid}` (rules Spark). Status dikembalikan sesuai hasil.
      */
     suspend fun resolveAndJoinByInvite(
         inviteCodeInput: String,
@@ -975,41 +1008,60 @@ object MembershipManager {
         val uid = currentUid() ?: return InviteJoinResult.Failed
         _lastFailure.value = null
         val code = WorkspaceCodeFormat.normalize(inviteCodeInput)
-        if (!WorkspaceCodeFormat.isValidInviteCode(code)) return InviteJoinResult.NotFound
+        if (code.isBlank()) return InviteJoinResult.NotFound
         val user = FirebaseAuth.getInstance().currentUser
         val fcmToken = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
-        val payload = hashMapOf<String, Any>("inviteCode" to code)
         val name = displayName.trim().ifBlank { user?.displayName.orEmpty() }
-        if (name.isNotBlank()) payload["name"] = name
-        user?.email?.takeIf { it.isNotBlank() }?.let { payload["email"] = it }
-        user?.photoUrl?.toString()?.takeIf { it.isNotBlank() }?.let { payload["photoUrl"] = it }
-        fcmToken?.takeIf { it.isNotBlank() }?.let { payload["fcmToken"] = it }
+
+        // 1) Tentukan familyId target: PIN apa adanya, atau cari lewat inviteCode.
+        val targetId = when {
+            WorkspaceCodeFormat.isLegacyPin(code) -> code
+            WorkspaceCodeFormat.isValidInviteCode(code) -> {
+                runCatching {
+                    db().collectionGroup(Constants.Collections.FAMILIES)
+                        .whereEqualTo(FIELD_INVITE_CODE, code)
+                        .limit(1)
+                        .get().await()
+                        .documents.firstOrNull()?.id
+                }.getOrNull() ?: code.lowercase()
+            }
+            else -> return InviteJoinResult.NotFound
+        }
+        val famRef = db().collection(Constants.Collections.FAMILIES).document(targetId)
         return try {
-            val res = FirebaseFunctions.getInstance()
-                .getHttpsCallable("resolveAndRequestJoin")
-                .call(payload)
-                .await()
-            val data = res.data as? Map<*, *>
-            val workspaceName = (data?.get("workspaceName") as? String).orEmpty()
-            InviteJoinResult.Requested(workspaceName)
-        } catch (e: FirebaseFunctionsException) {
-            Log.w(TAG, "resolveAndRequestJoin gagal: ${e.code}: ${e.message}")
-            recordFunctionFailure(e)
+            // Sudah anggota? → AlreadyMember. Belum, dan belum ada request → tulis.
+            val memberSnap = runCatching {
+                famRef.collection(Constants.Collections.MEMBERS).document(uid).get().await()
+            }.getOrNull()
+            if (memberSnap?.exists() == true) return InviteJoinResult.AlreadyMember
+
+            val reqRef = famRef.collection(Constants.Collections.JOIN_REQUESTS).document(uid)
+            val existing = runCatching { reqRef.get().await() }.getOrNull()
+            if (existing?.exists() == true) return InviteJoinResult.AlreadyRequested
+
+            reqRef.set(
+                nonNullMap(
+                    Constants.Fields.UID to uid,
+                    Constants.Fields.NAME to name.takeIf { it.isNotBlank() },
+                    Constants.Fields.EMAIL to user?.email,
+                    Constants.Fields.PHOTO_URL to user?.photoUrl?.toString(),
+                    Constants.Fields.FCM_TOKEN to fcmToken,
+                    Constants.Fields.REQUESTED_AT to System.currentTimeMillis()
+                )
+            ).await()
+            InviteJoinResult.Requested("")
+        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+            Log.w(TAG, "resolveAndJoinByInvite gagal: ${e.code}: ${e.message}")
+            recordFailure(e)
             when (e.code) {
-                FirebaseFunctionsException.Code.NOT_FOUND -> InviteJoinResult.NotFound
-                FirebaseFunctionsException.Code.FAILED_PRECONDITION -> InviteJoinResult.AlreadyMember
-                FirebaseFunctionsException.Code.ALREADY_EXISTS -> InviteJoinResult.AlreadyRequested
-                FirebaseFunctionsException.Code.INVALID_ARGUMENT -> InviteJoinResult.NotFound
-                FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED ->
-                    if ((e.message ?: "").contains("penuh", ignoreCase = true)) {
-                        InviteJoinResult.WorkspaceFull
-                    } else {
-                        InviteJoinResult.Throttled
-                    }
+                com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    InviteJoinResult.NotFound
+                com.google.firebase.firestore.FirebaseFirestoreException.Code.ALREADY_EXISTS ->
+                    InviteJoinResult.AlreadyRequested
                 else -> InviteJoinResult.Failed
             }
         } catch (e: Exception) {
-            Log.w(TAG, "resolveAndRequestJoin gagal: ${e.message}")
+            Log.w(TAG, "resolveAndJoinByInvite gagal: ${e.message}")
             recordFailure(e)
             InviteJoinResult.Failed
         }
@@ -1042,20 +1094,22 @@ object MembershipManager {
         ttlHours: Int = 168,
         maxUses: Int = 0
     ): InviteInfo? {
+        // SPARK (r1.9): rotasi kode = update field inviteCode oleh owner.
         if (currentUid() == null) return null
         return try {
-            val res = FirebaseFunctions.getInstance()
-                .getHttpsCallable("rotateWorkspaceInvite")
-                .call(mapOf("workspaceId" to workspaceId, "ttlHours" to ttlHours, "maxUses" to maxUses))
-                .await()
-            val data = res.data as? Map<*, *> ?: return null
-            val code = (data["inviteCode"] as? String)?.trim()?.uppercase().orEmpty()
-            val expiresAt = (data["expiresAt"] as? Number)?.toLong() ?: 0L
-            if (!WorkspaceCodeFormat.isValidInviteCode(code)) return null
+            val code = generateInviteCode()
+            val expiresAt = System.currentTimeMillis() + ttlHours.coerceAtLeast(1) * 3_600_000L
+            db().collection(Constants.Collections.FAMILIES).document(workspaceId)
+                .update(
+                    mapOf(
+                        FIELD_INVITE_CODE to code,
+                        FIELD_INVITE_EXPIRES_AT to expiresAt
+                    )
+                ).await()
             InviteInfo(code, expiresAt)
         } catch (e: Exception) {
-            Log.w(TAG, "rotateWorkspaceInvite gagal: ${e.message}")
-            recordFunctionFailure(e)
+            Log.w(TAG, "rotateInviteCode (Spark) gagal: ${e.message}")
+            recordFailure(e)
             null
         }
     }
@@ -1100,27 +1154,9 @@ object MembershipManager {
         // (approved/rejected) walau pemohon bukan member (belum punya member doc).
         val fcmToken = runCatching { FirebaseMessaging.getInstance().token.await() }
             .getOrNull()
-        // M5: COUNTER SERVER yang otoritatif — daftarkan percobaan via callable
-        // SEBELUM membuat joinRequest. PinAttemptLimiter di PinConnectScreen hanya
-        // UX (umpan balik instan), bukan pembatas keamanan.
-        try {
-            FirebaseFunctions.getInstance()
-                .getHttpsCallable("registerPinAttempt")
-                .call(mapOf("familyId" to pin))
-                .await()
-        } catch (e: Exception) {
-            if (e is FirebaseFunctionsException &&
-                e.code == FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED
-            ) {
-                // Throttled: gagalkan & simpan detailnya supaya gate bisa diagnosa.
-                Log.w(TAG, "requestJoin di-throttle server: ${e.message}")
-                recordFunctionFailure(e)
-                return JoinRequestResult.FAILED
-            }
-            // Error lain (mis. jaringan) tidak memblokir alur join — server
-            // tetap punya counter & rules sendiri.
-            Log.w(TAG, "registerPinAttempt gagal: ${e.message}")
-        }
+        // SPARK (r1.9): registerPinAttempt (Cloud Function) dihapus. Rate-limit
+        // percobaan PIN ditangani limiter lokal PinAttemptLimiter di layar PIN;
+        // rules Spark tetap memvalidasi uid, keberadaan keluarga, & jendela waktu.
         return try {
             db().collection(Constants.Collections.FAMILIES).document(pin)
                 .collection(Constants.Collections.JOIN_REQUESTS).document(uid)
@@ -1218,18 +1254,55 @@ object MembershipManager {
      * upgrade; error lain → [ApproveResult.FAILED].
      */
     suspend fun approveJoin(pin: String, request: JoinRequest): ApproveResult {
+        // SPARK (r1.9): approve atomik di klien lewat transaksi Firestore
+        // (tanpa callable approveJoinAtomic). Guard kapasitas plan di klien
+        // (memberLimitFor) — best-effort, cukup untuk workspace keluarga.
         return runCatching {
-            FirebaseFunctions.getInstance()
-                .getHttpsCallable("approveJoinAtomic")
-                .call(mapOf("familyId" to pin, "requestUid" to request.uid))
-                .await()
+            val famRef = db().collection(Constants.Collections.FAMILIES).document(pin)
+            val reqRef = famRef.collection(Constants.Collections.JOIN_REQUESTS).document(request.uid)
+            val memRef = famRef.collection(Constants.Collections.MEMBERS).document(request.uid)
+            // Firestore transaksi hanya bisa get dokumen tunggal → baca jumlah
+            // anggota & plan sebelum transaksi (best-effort, cukup untuk keluarga).
+            val famSnapPre = famRef.get().await()
+            val plan = famSnapPre.getString(Constants.Fields.PLAN) ?: Constants.Plans.FREE
+            val memberCount = famRef.collection(Constants.Collections.MEMBERS).get().await().size()
+            var full = false
+            db().runTransaction { txn ->
+                val limit = memberLimitFor(plan)
+                if (memberCount >= limit && !txn.get(memRef).exists()) {
+                    full = true
+                    return@runTransaction
+                }
+                val reqSnap = txn.get(reqRef)
+                val d = reqSnap.data
+                if (d != null) {
+                    val now = System.currentTimeMillis()
+                    txn.set(
+                        memRef,
+                        nonNullMap(
+                            Constants.Fields.UID to request.uid,
+                            Constants.Fields.EMAIL to (d[Constants.Fields.EMAIL] as? String),
+                            Constants.Fields.NAME to ((d[Constants.Fields.NAME] as? String)
+                                ?: request.name).takeIf { it.isNotBlank() },
+                            Constants.Fields.ROLE to Constants.Roles.MEMBER,
+                            Constants.Fields.LABEL to ((d[Constants.Fields.NAME] as? String)
+                                ?: request.name).takeIf { it.isNotBlank() },
+                            Constants.Fields.PHOTO_URL to (d[Constants.Fields.PHOTO_URL] as? String),
+                            Constants.Fields.FCM_TOKEN to (d[Constants.Fields.FCM_TOKEN] as? String),
+                            Constants.Fields.ADDED_AT to now
+                        )
+                    )
+                }
+                txn.delete(reqRef)
+            }.await()
+            if (full) return ApproveResult.WORKSPACE_FULL
             // r1.7.0 (E2EE): kalau workspace sudah terenkripsi & public key member
             // baru sudah ada (perangkatnya sudah start), langsung wrap grup key ke
             // dia — kalau belum, self-heal berkala E2eeSyncManager yang mengurus.
             E2eeSyncManager.wrapForNewMember(request.uid)
             ApproveResult.SUCCESS
         }.onFailure { e ->
-            Log.w(TAG, "approveJoin gagal: ${e.message}")
+            Log.w(TAG, "approveJoin (Spark) gagal: ${e.message}")
             recordFunctionFailure(e)
         }.getOrElse { mapApproveError(it) }
     }
@@ -1289,17 +1362,12 @@ object MembershipManager {
      * server (gagal tanpa entitlement). Return true hanya bila server menerima.
      */
     suspend fun setPlan(pin: String, plan: String): Boolean {
+        // SPARK (r1.9): upgrade Pro dimatikan — plan tetap free & tidak bisa
+        // diubah klien (server-authoritative). Return false agar UI menampilkan
+        // pesan "tidak tersedia".
         if (plan != Constants.Plans.FREE && plan != Constants.Plans.PRO) return false
-        return runCatching {
-            FirebaseFunctions.getInstance()
-                .getHttpsCallable("setWorkspacePlan")
-                .call(mapOf("familyId" to pin, "plan" to plan))
-                .await()
-            true
-        }.onFailure { e ->
-            Log.w(TAG, "setPlan gagal: ${e.message}")
-            recordFunctionFailure(e)
-        }.getOrDefault(false)
+        Log.i(TAG, "setPlan diabaikan: mode Spark tidak mendukung upgrade plan")
+        return false
     }
 
     /** Kapasitas anggota maksimum plan workspace aktif (free=2 / pro=6). */
@@ -1389,18 +1457,29 @@ object MembershipManager {
      * membersihkannya ([MainViewModel.clearLocalData] + hapus PIN lokal).
      */
     suspend fun leaveWorkspace(pin: String): LeaveWorkspaceResult {
-        if (currentUid() == null) return LeaveWorkspaceResult.FAILED
+        // SPARK (r1.9): keluar langsung lewat Firestore. Owner satu-satunya
+        // ditolak (guard anti-yatim); selain itu hapus member doc sendiri
+        // (rules self-delete mengizinkan).
+        val uid = currentUid() ?: return LeaveWorkspaceResult.FAILED
         return try {
-            FirebaseFunctions.getInstance()
-                .getHttpsCallable("leaveWorkspaceAtomic")
-                .call(mapOf("familyId" to pin))
-                .await()
+            val famRef = db().collection(Constants.Collections.FAMILIES).document(pin)
+            val memRef = famRef.collection(Constants.Collections.MEMBERS).document(uid)
+            val members = runCatching {
+                famRef.collection(Constants.Collections.MEMBERS).get().await().documents
+            }.getOrDefault(emptyList())
+            val myRole = members.firstOrNull { it.id == uid }?.getString(Constants.Fields.ROLE)
+            val otherOwners = members.count {
+                it.id != uid && it.getString(Constants.Fields.ROLE) == Constants.Roles.OWNER
+            }
+            if (myRole == Constants.Roles.OWNER && otherOwners == 0) {
+                return LeaveWorkspaceResult.NEED_OWNER_TRANSFER
+            }
+            memRef.delete().await()
             LeaveWorkspaceResult.LEFT
         } catch (e: Exception) {
-            Log.w(TAG, "leaveWorkspace gagal: ${e.message}")
-            recordFunctionFailure(e)
-            if (isNeedOwnerTransfer(e)) LeaveWorkspaceResult.NEED_OWNER_TRANSFER
-            else LeaveWorkspaceResult.FAILED
+            Log.w(TAG, "leaveWorkspace (Spark) gagal: ${e.message}")
+            recordFailure(e)
+            LeaveWorkspaceResult.FAILED
         }
     }
 

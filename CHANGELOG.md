@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-03 (Full Spark: workspace tanpa Cloud Functions)
+
+- **Mode Spark (gratis) — Cloud Functions tidak lagi diperlukan:**
+  - **Buat workspace** langsung di Firestore (UUID v4 + kode undangan 8 karakter,
+    field `inviteCode`/`inviteExpiresAt`), tanpa callable `createWorkspace`/`reservePin`.
+  - **Gabung** menulis `joinRequests/{uid}` langsung di `families/{pin}`; kode
+    undangan dicari via `collectionGroup(families).whereEqualTo("inviteCode")`,
+    fallback PIN legacy. Tanpa `resolveAndRequestJoin`/`registerPinAttempt`
+    (rate-limit di `PinAttemptLimiter` lokal).
+  - **Setujui anggota** lewat transaksi Firestore owner (guard kapasitas plan
+    di klien + wrap kunci E2EE baru), tanpa `approveJoinAtomic`.
+  - **Keluar workspace** via hapus member doc sendiri (guard owner terakhir),
+    tanpa `leaveWorkspaceAtomic`.
+  - **Rotasi kode undangan** via update field `inviteCode` owner, tanpa
+    `rotateWorkspaceInvite`.
+  - **Upgrade Pro** dimatikan (dialog jujur, tanpa Play Billing/callable); plan
+    tetap `free`.
+  - **Relay AI** tetap mati: BYOK + heuristik offline sudah jalan.
+  - **Rules Spark:** create keluarga tanpa `claimToken`/`pinClaims` (id 8 digit
+    atau UUID, `ownerId == auth.uid`, plan hanya `free`), update owner boleh
+    `name`/`inviteCode`/`inviteExpiresAt`; create `joinRequests` tanpa
+    `pinAttempts`. Tes emulator 8/8 hijau (termasuk owner update/rotate,
+    joinRequest tanpa pinAttempts, plan escalation ditolak).
+  - Dokumen rencana: `docs/SPARK_EXECUTION_PLAN.md`.
+
 ## [Unreleased] - 2026-12-03 (perbaikan sinkronisasi satu grup + UI/UX r1.9)
 
 - **Sinkronisasi satu grup (E2EE + buku kas bersama) — r1.9:**

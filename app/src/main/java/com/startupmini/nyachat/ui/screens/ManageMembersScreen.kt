@@ -653,19 +653,16 @@ fun ManageMembersScreen(
     // FASE BILLING: upgrade Pro lewat Google Play Billing (flavour play) atau
     // penjelasan saja (flavour github). Plan tetap server-authoritative.
     if (upgradeDialogOpen) {
-        val strUpgradeSuccess = stringResource(R.string.plan_pro_label) + " aktif"
-        PlayUpgradeDialog(
-            workspaceId = pin,
-            onDismiss = {
-                if (!actionInFlight) {
-                    upgradeDialogOpen = false
-                    restoreTriggerFocus()
+        // SPARK (r1.9): Play Billing/upgrade dimatikan (butuh Cloud Functions +
+        // Play Developer API). Dialog copy jujur, tidak memanggil callable.
+        AlertDialog(
+            onDismissRequest = { upgradeDialogOpen = false },
+            title = { Text(stringResource(R.string.plan_upgrade_title)) },
+            text = { Text(stringResource(R.string.plan_upgrade_spark_unavailable)) },
+            confirmButton = {
+                TextButton(onClick = { upgradeDialogOpen = false }) {
+                    Text(stringResource(R.string.action_ok))
                 }
-            },
-            onActivated = {
-                AppSnackbar.show(strUpgradeSuccess)
-                upgradeDialogOpen = false
-                restoreTriggerFocus()
             }
         )
     }

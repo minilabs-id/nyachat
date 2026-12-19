@@ -100,8 +100,17 @@ jobs:
           service_account: 'github-actions@nyachat-in.iam.gserviceaccount.com'
           token_format: 'access_token'
 
+      # r1.9: rules/indexes/storage TIDAK butuh Blaze — deploy paling dulu supaya
+      # perlindungan data (rules kolaboratif, indexes) tidak ikut tertahan jika
+      # billing/functions belum siap.
+      - name: Deploy Firestore rules, Storage rules & indexes
+        run: firebase deploy --only firestore:rules,firestore:indexes,storage --project nyachat-in --force
+
       # Set Firebase Functions secrets DARI GitHub secrets (hanya jika diisi).
+      # Butuh Secret Manager (Blaze) → non-blocking; bila billing belum aktif,
+      # rules sudah terpasang & langkah functions di bawah melaporkan statusnya.
       - name: Set OPENROUTER_API_KEY secret
+        continue-on-error: true
         env:
           AI_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
@@ -114,6 +123,7 @@ jobs:
           fi
 
       - name: Set GEMINI_API_KEY secret
+        continue-on-error: true
         env:
           AI_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -125,15 +135,16 @@ jobs:
             echo "::notice::GitHub secret GEMINI_API_KEY kosong — dilewati"
           fi
 
-      # r1.9: rules & indexes build tidak butuh Blaze — deploy duluan agar
-      # perlindungan data (rules kolaboratif, indexes) tidak ikut tertahan bila
-      # billing/secret functions belum siap. continue-on-error: langkah functions
-      # di bawah tetap dilaporkan sebagai penanda apakah Blaze sudah aktif.
-      - name: Deploy Firestore rules, Storage rules & indexes (tanpa billing)
-        run: firebase deploy --only firestore:rules,firestore:indexes,storage --project nyachat-in --force
-
-      - name: Deploy Firebase Functions (butuh Blaze)
-        # --force: (1) skip konfirmasi, (2) otomatis set cleanup policy
-        # artifact repository. Jalankan dari root repo agar firebase.json
-        # memetakan firestore.rules, firestore.indexes.json, storage.rules, dan functions.
+      # Functions wajib Blaze. continue-on-error agar kegagalan billing tidak
+      # menggagalkan rules yang sudah terpasang; job tetap terlihat hijau hanya
+      # bila functions juga sukses (langkah berikutnya fail-closed).
+      - name: Deploy Firebase Functions (butuh billing Blaze)
+        id: deploy_functions
+        continue-on-error: true
         run: firebase deploy --only functions --project nyachat-in --force
+
+      - name: Fail bila Cloud Functions gagal di-deploy
+        if: steps.deploy_functions.outcome == 'failure'
+        run: |
+          echo "::error::Cloud Functions gagal di-deploy — aktifkan billing (Blaze) di project nyachat-in, lalu jalankan ulang workflow ini."
+          exit 1

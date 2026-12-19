@@ -125,8 +125,15 @@ jobs:
             echo "::notice::GitHub secret GEMINI_API_KEY kosong — dilewati"
           fi
 
-      - name: Deploy Firebase backend (functions, rules, indexes, storage)
+      # r1.9: rules & indexes build tidak butuh Blaze — deploy duluan agar
+      # perlindungan data (rules kolaboratif, indexes) tidak ikut tertahan bila
+      # billing/secret functions belum siap. continue-on-error: langkah functions
+      # di bawah tetap dilaporkan sebagai penanda apakah Blaze sudah aktif.
+      - name: Deploy Firestore rules, Storage rules & indexes (tanpa billing)
+        run: firebase deploy --only firestore:rules,firestore:indexes,storage --project nyachat-in --force
+
+      - name: Deploy Firebase Functions (butuh Blaze)
         # --force: (1) skip konfirmasi, (2) otomatis set cleanup policy
         # artifact repository. Jalankan dari root repo agar firebase.json
         # memetakan firestore.rules, firestore.indexes.json, storage.rules, dan functions.
-        run: firebase deploy --only functions,firestore:rules,firestore:indexes,storage --project nyachat-in --force
+        run: firebase deploy --only functions --project nyachat-in --force

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- HANYA flavor github (rilis GitHub Releases): update in-app mengunduh APK
+         yang sudah DIVERIFIKASI tanda tangannya (GitHubUpdateChecker.verifyApkSignature
+         mencocokkan SHA-256 sertifikat dengan BuildConfig.APK_CERT_SHA256, fail-closed
+         bila kosong). Flavor play TIDAK menyertakan izin ini (kebijakan Google Play). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+</manifest>

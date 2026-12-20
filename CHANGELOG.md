@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-03 (r1.7.7 — bubble & metadata chat lebih ringkas)
+
+- **Bubble chat ringkas & tertata:** padding 10/6, sudut 16dp, header hanya
+  avatar+nama, dan seluruh metadata (badge nominal, status, waktu, penanda
+  diedit) dikumpulkan satu baris di footer bubble untuk semua pengirim.
+- **Nominal ringkas:** badge finansial memakai `compactIdr` (Rp50rb, Rp5jt,
+  Rp1,3jt) + ikon sumber AI/heuristik kecil, bukan teks panjang.
+- **Lampiran & kutipan ringkas:** kartu dokumen satu baris (ikon + nama file),
+  kutipan balasan satu baris bergaya garis aksen (sama untuk teks & media).
+- **Tidak memotong paksa:** pesan & caption mengalir alami (batas 2 baris
+  dihapus); media dibatasi 270×320; waktu overlay juga tampil di foto masuk.
+- **Alur daftar rapat:** jarak antar pesan satu pengirim 1dp, awal grup 8dp,
+  padding daftar 10/8dp. Versi dinaikkan ke `r1.7.7` (versionCode 43).
+
 ## [Unreleased] - 2026-12-03 (r1.7.6 — updater in-app menunjuk repo rilis yang benar)
 
 - **Perbaikan update in-app:** `Constants.Links.GITHUB_OWNER_REPO` disamakan

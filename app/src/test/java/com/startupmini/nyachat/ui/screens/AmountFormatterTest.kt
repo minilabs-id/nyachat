@@ -1,5 +1,6 @@
 package com.startupmini.nyachat.ui.screens
 
+import com.startupmini.nyachat.ui.util.compactIdr
 import com.startupmini.nyachat.ui.util.idrCurrencyFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,5 +62,28 @@ class AmountFormatterTest {
         // NumberFormat tidak thread-safe — setiap pemanggil harus pegang
         // instance sendiri (pola remember{} di Composable tetap benar).
         assertTrue(idrCurrencyFormat() !== idrCurrencyFormat())
+    }
+
+    // ---- Nominal ringkas untuk metadata chat (r1.7.7) ----
+
+    @Test
+    fun `compactIdr meringkas ribuan, jutaan, miliaran`() {
+        assertEquals("Rp0", compactIdr(0.0))
+        assertEquals("Rp500", compactIdr(500.0))
+        assertEquals("Rp50rb", compactIdr(50_000.0))
+        assertEquals("Rp12,5rb", compactIdr(12_500.0))
+        assertEquals("Rp5jt", compactIdr(5_000_000.0))
+        assertEquals("Rp1,3jt", compactIdr(1_250_000.0))
+        assertEquals("Rp2,5M", compactIdr(2_500_000_000.0))
+    }
+
+    @Test
+    fun `compactIdr tidak pernah menghasilkan satuan ganda di ambang`() {
+        // 999.499 masih di bawah ambang pembulatan → tetap rb.
+        assertEquals("Rp999,5rb", compactIdr(999_499.0))
+        // 999.500 dibulatkan ke atas → jt, bukan "Rp1000rb".
+        assertEquals("Rp1jt", compactIdr(999_500.0))
+        // Negatif: tanda di depan simbol.
+        assertEquals("-Rp50rb", compactIdr(-50_000.0))
     }
 }

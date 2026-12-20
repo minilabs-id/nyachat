@@ -581,7 +581,7 @@ fun ChatScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 12.dp, end = 12.dp, top = 12.dp, bottom = listBottomPadding
+                        start = 10.dp, end = 10.dp, top = 8.dp, bottom = listBottomPadding
                     )
                 ) {
                 if (messages.isEmpty()) {
@@ -815,13 +815,13 @@ fun ChatScreen(
                                     }
                                 }
                             }
-                            // Grouping pengirim sama (item 6): jarak rapat antar
-                            // pesan berurutan dari pengirim yang sama; jarak penuh
-                            // hanya di awal grup (header pengirim baru).
+                            // Grouping pengirim sama (item 6) + r1.7.7: jarak
+                            // lebih rapat supaya alur obrolan ringkas — 8dp di
+                            // awal grup, 1dp antar pesan berurutan pengirim sama.
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = if (row.showSenderHeader) 10.dp else 2.dp)
+                                    .padding(top = if (row.showSenderHeader) 8.dp else 1.dp)
                             ) {
                                 ChatMessageBubble(
                                     message = msg,

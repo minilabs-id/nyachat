@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Receipt
@@ -84,7 +85,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.core.content.FileProvider
 import com.startupmini.nyachat.Constants
@@ -94,10 +94,11 @@ import com.startupmini.nyachat.data.remote.BitmapCache
 import com.startupmini.nyachat.data.remote.ReceiptStats
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import com.startupmini.nyachat.ui.theme.Motion
+import com.startupmini.nyachat.ui.theme.bodyChat
 import com.startupmini.nyachat.ui.util.AvatarImage
 import com.startupmini.nyachat.ui.util.avatarColorFor
 import com.startupmini.nyachat.ui.util.avatarNameColor
-import com.startupmini.nyachat.ui.util.idrCurrencyFormat
+import com.startupmini.nyachat.ui.util.compactIdr
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,14 +107,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Audit A-L4: ukuran ikon status diseragamkan — indikator utama 12dp, centang dalam 8dp. */
-private val StatusIconSize = 12.dp
-private val StatusInnerIconSize = 8.dp
+/** r1.7.7 (bubble ringkas): indikator status diperkecil agar footer metadata
+ *  tidak mendikte tinggi bubble — utama 10dp, centang dalam 6dp. */
+private val StatusIconSize = 10.dp
+private val StatusInnerIconSize = 6.dp
 
-/** Audit A-M6: tinggi placeholder saat foto masih di-decode (dimensi asli baru
- *  diketahui setelah decode, jadi dipakai tinggi nominal supaya bubble tidak
- *  "lompat" saat gambar siap). */
-private val MediaLoadingPlaceholderHeight = 200.dp
+/** Audit A-M6 + r1.7.7: tinggi placeholder ringkas saat foto masih di-decode. */
+private val MediaLoadingPlaceholderHeight = 180.dp
 
 /** r1.7.0 (chat ephemeral): status pengiriman pesan milik user — dipakai bubble
  *  untuk menampilkan indikator ala WhatsApp: PENDING (jam ⏳, belum ke server),
@@ -168,18 +168,18 @@ fun DateSeparator(label: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
             )
         }
     }
@@ -278,10 +278,10 @@ fun ChatMessageBubble(
 
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
     val formattedTime = timeFormat.format(Date(message.timestamp))
-    // Penanda pesan pernah diedit (mis. "14:05 • diedit")
-    val timeDisplay = if (message.editedAt != null) {
-        "$formattedTime • ${stringResource(R.string.chat_edited)}"
-    } else formattedTime
+    // r1.7.7 (metadata ringkas): waktu murni di footer; status "diedit"
+    // dirender sebagai ikon pensil kecil di sampingnya (bukan teks tambahan).
+    val timeDisplay = formattedTime
+    val editedLabel = stringResource(R.string.chat_edited)
     // Label custom accessibility action "Buka menu" — TalkBack tetap bisa membuka
     // menu pesan walau onClick bubble tidak lagi memicunya (audit gestur 2026-08-13).
     val openMenuActionLabel = stringResource(R.string.chat_open_menu_desc)
@@ -301,6 +301,10 @@ fun ChatMessageBubble(
         append(senderLabel)
         append(", ")
         append(timeDisplay)
+        if (message.editedAt != null) {
+            append(", ")
+            append(editedLabel)
+        }
         if (!bubbleBody.isNullOrBlank()) {
             append(", ")
             append(bubbleBody)
@@ -352,9 +356,12 @@ fun ChatMessageBubble(
         horizontalAlignment = alignment
     ) {
         if (!isMe && showHeader) {
+            // r1.7.7 (penempatan data): header hanya identitas pengirim
+            // (avatar + nama). Waktu yang dulu menempel di sini pindah ke
+            // footer bubble supaya semua metadata waktu terkumpul satu tempat.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 4.dp, start = 4.dp, end = 4.dp)
+                modifier = Modifier.padding(bottom = 2.dp, start = 2.dp, end = 2.dp)
             ) {
                 // Avatar pengirim — FOTO bila tersedia (P1), else lingkaran inisial
                 // berwarna unik (P0). Dekoratif (nama sudah di sampingnya);
@@ -375,7 +382,7 @@ fun ChatMessageBubble(
                 if (senderAvatarPath != null) {
                     AvatarImage(
                         name = senderLabel,
-                        size = 24,
+                        size = 18,
                         photoPath = senderAvatarPath,
                         backgroundColor = senderAvatarBase,
                         textColor = avatarFg,
@@ -385,7 +392,7 @@ fun ChatMessageBubble(
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(18.dp)
                             .clip(CircleShape)
                             .background(senderAvatarBase)
                             .clearAndSetSemantics {},
@@ -399,18 +406,12 @@ fun ChatMessageBubble(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = senderLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = senderColor
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = timeDisplay,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -428,10 +429,10 @@ fun ChatMessageBubble(
         // kotak — persegi — tidak sesuai lekuk bubble). Surface pakai shape
         // yang sama, jadi warna & ripple sama-sama mengikuti lekukan.
         val bubbleShape = RoundedCornerShape(
-            topStart = 20.dp,
-            topEnd = 20.dp,
-            bottomStart = if (isMe) 20.dp else 4.dp,
-            bottomEnd = if (isMe) 4.dp else 20.dp
+            topStart = 16.dp,
+            topEnd = 16.dp,
+            bottomStart = if (isMe) 16.dp else 3.dp,
+            bottomEnd = if (isMe) 3.dp else 16.dp
         )
 
         Surface(
@@ -547,10 +548,10 @@ fun ChatMessageBubble(
                 // Sekarang tampilkan indikator + caption (atau pesan gagal).
                 val captionText = message.messageText.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.ux_image_caption_placeholder)
-                // A-M6: padding 12/8 (sama dengan jalur decoded & teks) dan
+                // A-M6 + r1.7.7: padding 10/6 (sama dengan jalur teks) dan
                 // placeholder setinggi MediaLoadingPlaceholderHeight supaya
                 // bubble tidak menyusut lalu melonjak saat decode selesai.
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -579,13 +580,11 @@ fun ChatMessageBubble(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = captionText,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        color = textColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        style = bodyChat,
+                        color = textColor
                     )
                     // A-L3: jam tampil juga untuk pesan masuk (failed/loading) —
                     // footer tidak lagi eksklusif isMe.
@@ -598,9 +597,8 @@ fun ChatMessageBubble(
                         delivery = delivery,
                         receiptStats = receiptStats,
                         onOpenTransaction = onOpenTransaction,
-                        placeTimeAtStart = !isMe,
                         showTimeForAll = true,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             } else if (mediaBitmap != null) {
@@ -623,112 +621,80 @@ fun ChatMessageBubble(
                     onOpenTransaction = onOpenTransaction
                 )
             } else {
-            // A-M6: samakan padding dengan jalur loading/decoded (12/8dp).
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // r1.7.7 (bubble ringkas): padding 10/6, hierarki mengalir:
+            // kutipan → isi → lampiran → footer metadata (badge/status/waktu).
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 // r1.6.1 (audit pesan): pesan ber-foto dari perangkat lain yang
                 // fotonya belum terunduh di perangkat ini (imageUrl ada di cloud,
-                // file lokal belum ada). Tampilkan placeholder supaya penerima
-                // tahu ini pesan FOTO — bukan teks kosong; unduhan berjalan
-                // otomatis saat snapshot Firestore berikutnya & bubble berubah
-                // jadi media begitu imagePath terisi.
+                // file lokal belum ada). Placeholder ringkas 1 baris.
                 if (message.imageUrl != null && message.imagePath == null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = bubbleColor.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = bubbleColor.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 18.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "\uD83D\uDCF7",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.bodySmall
                             )
                             Text(
                                 text = " ${stringResource(R.string.chat_photo_placeholder)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                // B22: teks memakai warna penuh (kontras WCAG).
+                                style = MaterialTheme.typography.bodySmall,
                                 color = textColor
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
-                // Kutipan pesan yang dibalas (swipe kanan / menu Balas)
+                // Kutipan pesan yang dibalas — gaya garis aksen (tanpa panel
+                // bersarang), 1 baris cuplikan, ringkas.
                 message.replyToText?.takeIf { it.isNotBlank() }?.let { quoted ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = bubbleColor.copy(alpha = 0.8f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                            Text(
-                                text = message.replyToSender ?: "",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = senderColor
-                            )
-                            Text(
-                                text = quoted,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                color = textColor.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    ReplyQuoteBlock(
+                        message = message,
+                        quoted = quoted,
+                        textColor = textColor,
+                        senderColor = senderColor
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
-
-                // File dokumen (PDF/invoice/nota) — ketuk untuk membuka
+                // Isi utama lebih dulu, lampiran menyusul di bawahnya.
+                if (message.messageText.isNotBlank()) {
+                    // r1.7.7: tidak dipotong paksa 2 baris — pesan panjang
+                    // mengalir alami di dalam bubble (lebar tetap dibatasi 280dp).
+                    Text(
+                        text = message.messageText,
+                        style = bodyChat,
+                        color = textColor
+                    )
+                }
                 if (message.filePath != null) {
+                    if (message.messageText.isNotBlank()) Spacer(modifier = Modifier.height(4.dp))
                     AttachedFileCard(
                         message = message,
                         isMe = isMe,
                         textColor = textColor,
-                        timeColor = timeColor,
                         onOpenFile = onOpenFile
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
-
-                // Catatan: pesan ber-foto SELALU lewat jalur media di atas
-                // (mediaBitmap != null) — blok gambar lama di jalur teks tidak
-                // lagi diperlukan (tidak akan pernah ter-render).
-                if (message.messageText.isNotBlank()) {
-                    // A-L2: batasi tinggi bubble untuk URL/emoji panjang — teks
-                    // lengkap tetap ada di contentDescription bubble (bisa disalin
-                    // lewat menu), hanya tampilan yang di-ellipsis.
-                    Text(
-                        text = message.messageText,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        color = textColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // r1.7.0 (L5): footer SATU BARIS ala WhatsApp — [spark][badge]
-                // di kiri, waktu + centang ✓/✓✓ di pojok kanan-bawah (bukan lagi
-                // bertumpuk: caption → jam → badge).
-                // r1.7.3 (permintaan user): untuk bubble TEKS footer pindah ke
-                // pojok KIRI-bawah (placeTimeAtStart = true); bubble gambar tetap
-                // di kanan-bawah (lihat ChatMediaBubbleContent).
-                if (isMe || hasFinancialBadge) {
-                    MessageFooterRow(
-                        message = message,
-                        timeDisplay = timeDisplay,
-                        timeColor = timeColor,
-                        isProcessing = isProcessing,
-                        isMe = isMe,
-                        delivery = delivery,
-                        receiptStats = receiptStats,
-                        onOpenTransaction = onOpenTransaction,
-                        placeTimeAtStart = true,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
+                // Footer metadata selalu tampil: [spark][badge][status][waktu][edit]
+                // — satu tempat untuk semua metadata, semua pengirim.
+                MessageFooterRow(
+                    message = message,
+                    timeDisplay = timeDisplay,
+                    timeColor = timeColor,
+                    isProcessing = isProcessing,
+                    isMe = isMe,
+                    delivery = delivery,
+                    receiptStats = receiptStats,
+                    onOpenTransaction = onOpenTransaction,
+                    placeTimeAtStart = true,
+                    showTimeForAll = true,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
             }
         }
@@ -736,55 +702,94 @@ fun ChatMessageBubble(
 }
 
 /**
- * Kartu lampiran dokumen (PDF/invoice/nota) di dalam bubble — dipakai jalur
- * teks DAN media. Ketuk membuka file lewat aplikasi eksternal.
+ * Kutipan balasan ringkas — garis aksen kiri + nama pengirim + 1 baris cuplikan.
+ * Dipakai bubble teks DAN media supaya pola penempatan data konsisten (tanpa
+ * panel bersarang di dalam bubble).
+ */
+@Composable
+private fun ReplyQuoteBlock(
+    message: ChatMessage,
+    quoted: String,
+    textColor: Color,
+    senderColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(2.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(1.dp))
+                .background(senderColor.copy(alpha = 0.55f))
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = message.replyToSender ?: "",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = senderColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = quoted,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = textColor.copy(alpha = 0.78f)
+            )
+        }
+    }
+}
+
+/**
+ * Kartu lampiran dokumen (PDF/invoice/nota) ringkas SATU BARIS di dalam bubble —
+ * ikon + nama file, tanpa baris keterangan tambahan. Ketuk membuka file.
  */
 @Composable
 private fun AttachedFileCard(
     message: ChatMessage,
     isMe: Boolean,
     textColor: Color,
-    timeColor: Color,
     onOpenFile: (() -> Unit)?
 ) {
     val semantic = LocalSemanticColors.current
+    val fallbackLabel = stringResource(R.string.chat_pdf_attached)
+    val fileName = message.fileName ?: fallbackLabel
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        // A-H1: dulu latar putih transparan di atas primaryContainer light ≈
-        // #B9F3D3 dengan ikon putih → kontras ~1.25:1. Latar & ikon memakai
-        // onPrimaryContainer (kontras aman) di kedua mode.
+        shape = RoundedCornerShape(8.dp),
+        // A-H1: latar & ikon memakai onPrimaryContainer (kontras aman) di kedua mode.
         color = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
         modifier = Modifier
-            .widthIn(max = 230.dp)
+            .widthIn(max = 210.dp)
+            .semantics { contentDescription = "$fileName, $fallbackLabel" }
             .combinedClickable(onClick = { onOpenFile?.invoke() })
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Rounded.PictureAsPdf,
                 contentDescription = null,
-                // A-H1: ikon putih-di-putih diganti onPrimaryContainer (lihat latar).
                 tint = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer else semantic.expense,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = message.fileName ?: stringResource(R.string.chat_pdf_attached),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(R.string.chat_pdf_attached),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = timeColor
-                )
-            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = fileName,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -820,23 +825,22 @@ private fun FinancialBadge(
         Brush.horizontalGradient(semantic.moneyTagMixedBg)
     } else null
 
-    // Formatter dibuat SEKALI per nominal (bukan tiap komposisi) — murah &
-    // deterministik; satu sumber kebenaran idrCurrencyFormat (audit screens/ 2026-08-14).
-    val formatRp = remember(message.detectedAmount) {
-        idrCurrencyFormat().format(message.detectedAmount)
+    // r1.7.7: nominal ringkas (Rp50rb / Rp5jt) — satu sumber kebenaran compactIdr.
+    val amount = message.detectedAmount ?: 0.0
+    val compactAmount = remember(amount) {
+        compactIdr(amount)
     }
 
     // Badge bisa di-tap untuk membuka transaksi di Rekap — inner clickable
     // menang atas combinedClickable bubble. Label aksesibilitas di-hoist.
     val badgeDesc = stringResource(R.string.chat_open_transaction_desc)
-    // Area sentuh badge ≥48dp (API minimumInteractiveComponentSize tidak ada
-    // di versi Compose ini → pakai heightIn/widthIn) agar tap & TalkBack
-    // tetap bisa menjangkau badge kecil (termasuk uji gesture tap).
+    // r1.7.7 (bubble ringkas): area sentuh badge jadi 24dp — tidak lagi
+    // memaksa footer setinggi 48dp (dulu bubble berbadge jadi tinggi).
     val badgeClickModifier = if (onOpenTransaction != null) {
         Modifier
             .testTag("financial_badge_${message.id}")
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
+            .heightIn(min = 24.dp)
+            .widthIn(min = 24.dp)
             .clickable(onClick = onOpenTransaction)
             .semantics {
                 contentDescription = badgeDesc
@@ -851,15 +855,16 @@ private fun FinancialBadge(
         // Badge campuran: warna Surface dibiarkan transparan dan gradien
         // pelangi digambar lewat Modifier.background(brush) — Surface M3 tidak
         // punya param brush, jadi background modifier dipasang paling luar.
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(6.dp),
             color = tagBg,
             modifier = Modifier
-                // A-M4: batas lebar badge supaya tidak mendorong/menabrak jam.
-                .widthIn(max = 180.dp)
-                .then(if (tagBrush != null) Modifier.background(tagBrush, RoundedCornerShape(8.dp)) else Modifier)
+                // A-M4 + r1.7.7: batas lebar badge supaya tetap satu baris
+                // dengan waktu/status di footer yang ringkas.
+                .widthIn(max = 150.dp)
+                .then(if (tagBrush != null) Modifier.background(tagBrush, RoundedCornerShape(6.dp)) else Modifier)
         ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -872,9 +877,9 @@ private fun FinancialBadge(
                 },
                 contentDescription = null,
                 tint = tagColor,
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(10.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             // r1.4.0 (audit Finance AI): pesan multi-transaksi menampilkan jumlah
             // transaksi + TOTAL semua nominal — tanpa tanda +/-, tanpa kategori
             // transaksi pertama (tidak men-netting pemasukan vs pengeluaran).
@@ -884,7 +889,8 @@ private fun FinancialBadge(
             // baseline waktu di footer.
             if (multiCount > 1) {
                 Text(
-                    text = "$multiCount transaksi · $formatRp",
+                    // "3x · Rp75rb" — lebih ringkas dari "3 transaksi · Rp75.000".
+                    text = "${multiCount}x · $compactAmount",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = tagColor,
@@ -892,9 +898,19 @@ private fun FinancialBadge(
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
-                val categoryLabel = message.detectedCategory?.take(18).orEmpty()
+                val categoryLabel = message.detectedCategory.orEmpty()
                 Text(
-                    text = "${if (isIncome) "+" else "-"} $formatRp · $categoryLabel",
+                    // Tanda +/− lalu nominal ringkas; kategori menyusul dan
+                    // di-ellipsis alami bila ruang badge tidak cukup.
+                    text = buildString {
+                        append(if (isIncome) "+" else "−")
+                        append(" ")
+                        append(compactAmount)
+                        if (categoryLabel.isNotBlank()) {
+                            append(" · ")
+                            append(categoryLabel)
+                        }
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = tagColor,
@@ -902,32 +918,22 @@ private fun FinancialBadge(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            // M7: indikator sumber deteksi (AI vs heuristik offline).
-            // Ringkas: "AI" = teks pendek; heuristik = ikon ⚡ (OfflineBolt).
+            // M7 + r1.7.7: sumber deteksi cukup ikon kecil (AI = sparkle,
+            // heuristik = petir) — label lengkap ada di contentDescription.
             message.detectedBy?.let { source ->
                 if (source.equals("HEURISTIK", ignoreCase = true) ||
                     source.equals("AI", ignoreCase = true)
                 ) {
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     val isAi = source.equals("AI", ignoreCase = true)
-                    if (isAi) {
-                        val indicatorDesc = stringResource(R.string.badge_detected_ai_desc)
-                        Text(
-                            text = stringResource(R.string.badge_detected_ai),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            // B22: "AI" & heuristik memakai warna penuh.
-                            color = tagColor,
-                            modifier = Modifier.semantics { contentDescription = indicatorDesc }
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.OfflineBolt,
-                            contentDescription = stringResource(R.string.badge_detected_heuristic_desc),
-                            tint = tagColor,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isAi) Icons.Rounded.AutoAwesome else Icons.Rounded.OfflineBolt,
+                        contentDescription = stringResource(
+                            if (isAi) R.string.badge_detected_ai_desc else R.string.badge_detected_heuristic_desc
+                        ),
+                        tint = tagColor,
+                        modifier = Modifier.size(10.dp)
+                    )
                 }
             }
         }
@@ -956,13 +962,11 @@ private fun ChatMediaBubbleContent(
     onOpenFile: (() -> Unit)?,
     onOpenTransaction: (() -> Unit)?
 ) {
-    // A-M2: satu faktor skala untuk LEBAR & TINGGI — terkecil dari plafon
-    // 280dp (lebar) / 340dp (tinggi), tanpa upscale. Foto near-square kini tidak
-    // letterbox (dulu lebar dipaksa 280dp tapi tinggi 340dp), foto potret tidak
-    // menyisip strip kosong.
+    // A-M2 + r1.7.7: plafon media 270x320 (lebih ringkas dari 280x340), satu
+    // faktor skala untuk lebar & tinggi, tanpa upscale.
     val w = imageBitmap.width.coerceAtLeast(1).toFloat()
     val h = imageBitmap.height.coerceAtLeast(1).toFloat()
-    val fitScale = minOf(280f / w, 340f / h, 1f)
+    val fitScale = minOf(270f / w, 320f / h, 1f)
     val mediaW = w * fitScale
     val mediaH = h * fitScale
 
@@ -970,68 +974,28 @@ private fun ChatMediaBubbleContent(
     // dalamnya mengikuti foto — bukan memaksa bubble 280dp dan meninggalkan
     // strip kosong di samping foto potret.
     Column(modifier = Modifier.width(mediaW.dp)) {
-        // Kutipan balasan (swipe kanan / menu Balas) — TANPA panel bersarang:
-        // garis aksen kiri (gaya Telegram) supaya pola "panel di dalam panel"
-        // tidak hidup lagi di bubble media.
+        // Kutipan balasan ringkas — komponen sama dengan bubble teks (garis
+        // aksen kiri, 1 baris cuplikan).
         message.replyToText?.takeIf { it.isNotBlank() }?.let { quoted ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(senderColor.copy(alpha = 0.6f))
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = message.replyToSender ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = senderColor
-                    )
-                    Text(
-                        text = quoted,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        color = textColor.copy(alpha = 0.85f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-
-        // File dokumen (PDF/nota) — jarang bersamaan dengan foto
-        if (message.filePath != null) {
-            AttachedFileCard(
+            ReplyQuoteBlock(
                 message = message,
-                isMe = isMe,
+                quoted = quoted,
                 textColor = textColor,
-                timeColor = timeColor,
-                onOpenFile = onOpenFile
+                senderColor = senderColor,
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp)
             )
-            Spacer(modifier = Modifier.height(6.dp))
         }
 
         // Gambar — EDGE-TO-EDGE di dalam kolom selebar mediaW (A-H2/A-M2):
         // Image memakai width(mediaW.dp).height(mediaH.dp) + contentScale=Fit,
         // sehingga foto mengisi bubble tanpa letterbox maupun strip kosong.
-        // Sudut di-clip oleh shape Surface (radius tunggal, bukan "frame").
-
-        // r1.7.0 (L5): gambar MURNI milik user (tanpa caption/badge/processing)
-        // menampilkan waktu ala WhatsApp — OVERLAY di pojok kanan-bawah gambar
-        // dengan chip scrim gelap agar terbaca di foto terang. Kalau ada
-        // caption/badge/proses, waktu turun ke baris footer di bawah gambar.
         val hasCaption = message.messageText.isNotBlank()
         val hasBadge = message.isFinancial && message.detectedAmount != null
-        val overlayTime = isMe && !hasCaption && !hasBadge && !isProcessing
+        val hasFile = message.filePath != null
+        // r1.7.7: media murni (tanpa caption/badge/proses/lampiran) menampilkan
+        // waktu overlay di pojok kanan-bawah untuk SEMUA pengirim — catatan
+        // waktu selalu ada, tidak bergantung pada jenis pesan.
+        val overlayTime = !hasCaption && !hasBadge && !isProcessing && !hasFile
         Box {
             Image(
                 bitmap = imageBitmap.asImageBitmap(),
@@ -1050,26 +1014,34 @@ private fun ChatMediaBubbleContent(
                     receiptStats = receiptStats,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
+                        .padding(4.dp)
                 )
             }
         }
 
-        // Footer media: caption + SATU BARIS [badge][waktu] di pojok kanan-bawah
-        // (r1.7.0 L5) — menggantikan tumpukan caption → jam → badge.
-        // r1.7.2 (fix): kolom caption fillMaxWidth — teks membentang selebar
-        // gambar/bubble (sebelumnya wrap-content: teks pendek menyempit di pojok
-        // kiri & footer waktu/ticks "mengambang" di tengah bubble, menabrak tepi).
-        if (hasCaption || hasBadge || isProcessing) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // File dokumen (PDF/nota) — jarang bersamaan dengan foto; tampil
+        // setelah gambar, sebelum footer metadata.
+        if (hasFile) {
+            Box(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)) {
+                AttachedFileCard(
+                    message = message,
+                    isMe = isMe,
+                    textColor = textColor,
+                    onOpenFile = onOpenFile
+                )
+            }
+        }
+
+        // Footer media: caption (mengalir alami, tanpa potong paksa) + SATU
+        // BARIS [badge][status][waktu] di kanan-bawah. Waktu tampil untuk
+        // pengirim mana pun.
+        if (hasCaption || hasBadge || isProcessing || hasFile) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
                 if (hasCaption) {
-                    // A-L2: samakan dengan reply/file text (2 baris + ellipsis).
                     Text(
                         text = message.messageText,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        color = textColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        style = bodyChat,
+                        color = textColor
                     )
                 }
                 MessageFooterRow(
@@ -1081,7 +1053,8 @@ private fun ChatMediaBubbleContent(
                     delivery = delivery,
                     receiptStats = receiptStats,
                     onOpenTransaction = onOpenTransaction,
-                    modifier = Modifier.padding(top = if (hasCaption) 6.dp else 0.dp)
+                    showTimeForAll = true,
+                    modifier = Modifier.padding(top = if (hasCaption || hasFile) 2.dp else 0.dp)
                 )
             }
         }
@@ -1118,6 +1091,7 @@ private fun ColumnScope.MessageFooterRow(
     showTimeForAll: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val editedLabel = stringResource(R.string.chat_edited)
     Row(
         modifier = modifier.align(if (placeTimeAtStart) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.CenterVertically
@@ -1125,7 +1099,8 @@ private fun ColumnScope.MessageFooterRow(
         if (isProcessing) {
             AiProcessingSpark(
                 tint = timeColor,
-                modifier = Modifier.padding(end = 5.dp)
+                iconSize = 11.dp,
+                modifier = Modifier.padding(end = 3.dp)
             )
         }
         if (message.isFinancial && message.detectedAmount != null) {
@@ -1133,7 +1108,7 @@ private fun ColumnScope.MessageFooterRow(
                 message = message,
                 onOpenTransaction = onOpenTransaction
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(4.dp))
         }
         if (isMe || showTimeForAll) {
             // A-L3: indikator status tetap hanya untuk pesan milik sendiri;
@@ -1145,7 +1120,7 @@ private fun ColumnScope.MessageFooterRow(
                     delivery = delivery,
                     receiptStats = receiptStats,
                     tint = timeColor,
-                    modifier = Modifier.padding(end = 3.dp)
+                    modifier = Modifier.padding(end = 2.dp)
                 )
             }
             Text(
@@ -1153,6 +1128,17 @@ private fun ColumnScope.MessageFooterRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = timeColor
             )
+            // r1.7.7: penanda "diedit" berupa ikon pensil kecil di samping
+            // waktu — tidak menambah kata/lebar footer.
+            if (message.editedAt != null) {
+                Spacer(modifier = Modifier.width(2.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = editedLabel,
+                    tint = timeColor,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
         }
     }
 }
@@ -1170,22 +1156,22 @@ private fun TimeChipOverlay(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(6.dp),
         // B23: scrim dinaikkan ke ≥0.6 supaya jam terbaca di foto terang.
-        color = Color.Black.copy(alpha = 0.65f),
+        color = Color.Black.copy(alpha = 0.68f),
         modifier = modifier
     ) {
         // A-M3: indikator status + jam dalam SATU Row & scrim yang sama —
         // belum ada status (delivery null) → Row tetap hanya berisi jam.
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MessageStatusIndicators(
                 delivery = delivery,
                 receiptStats = receiptStats,
                 tint = Color.White,
-                modifier = Modifier.padding(end = 3.dp)
+                modifier = Modifier.padding(end = 2.dp)
             )
             Text(
                 text = timeDisplay,
@@ -1291,7 +1277,7 @@ private fun MessageStatusIndicators(
     Row(
         modifier = modifier.semantics { contentDescription = statusDesc },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         val total = stats.totalOthers.coerceAtLeast(1)
         repeat(total) { i ->
@@ -1336,7 +1322,7 @@ private fun MessageStatusIndicators(
 fun AiProcessingSpark(
     tint: Color,
     modifier: Modifier = Modifier,
-    iconSize: Dp = 13.dp
+    iconSize: Dp = 11.dp
 ) {
     val alpha = if (Motion.reducedMotion) {
         // Reduced-motion (ANIMATOR_DURATION_SCALE=0): ikon statis, tanpa pulse.

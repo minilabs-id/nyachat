@@ -72,8 +72,8 @@ val Typography = Typography(
  * `MaterialTheme.typography.bodyChat` bila Typography diperluas, atau pakai
  * token top-level ini langsung.
  */
-/** Isi bubble chat — `bodyMedium` dengan lineHeight 22.sp (ChatBubbles:668). */
-val bodyChat: TextStyle = Typography.bodyMedium.copy(lineHeight = 22.sp)
+/** Isi bubble chat — `bodyMedium` lineHeight 20.sp (r1.7.7: lebih ringkas). */
+val bodyChat: TextStyle = Typography.bodyMedium.copy(lineHeight = 20.sp)
 
 /** Isi laporan AI — `bodyMedium` dengan lineHeight 24.sp (AiReportDialog:232). */
 val bodyReport: TextStyle = Typography.bodyMedium.copy(lineHeight = 24.sp)

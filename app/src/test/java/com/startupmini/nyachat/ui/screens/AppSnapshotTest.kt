@@ -145,6 +145,68 @@ class AppSnapshotTest {
     }
 
     @Test
+    fun `thread chat ringkas dengan metadata rapi`() {
+        // r1.7.7: gambaran utuh alur obrolan — header hanya identitas, isi
+        // mengalir, metadata (badge nominal ringkas, status, waktu, edit)
+        // terkumpul di footer setiap bubble.
+        val messages = listOf(
+            ChatMessage(
+                id = 1,
+                sender = "Istri",
+                messageText = "Gaji masuk 5.000.000",
+                timestamp = 1_783_800_000_000L,
+                isFinancial = true,
+                detectedAmount = 5_000_000.0,
+                detectedCategory = "Gaji & Pemasukan",
+                detectedType = Constants.TransactionTypes.INCOME,
+                detectedBy = "AI"
+            ),
+            ChatMessage(
+                id = 2,
+                sender = "Suami",
+                messageText = "Beli nasi padang 50.000",
+                timestamp = 1_783_800_060_000L,
+                isFinancial = true,
+                detectedAmount = 50_000.0,
+                detectedCategory = "Makanan & Minuman",
+                detectedType = Constants.TransactionTypes.EXPENSE,
+                detectedBy = "HEURISTIK"
+            ),
+            ChatMessage(
+                id = 3,
+                sender = "Suami",
+                messageText = "Oke, besok aku transfer ya",
+                timestamp = 1_783_800_120_000L,
+                replyToSender = "Istri",
+                replyToText = "Bayar kontrakan 1.500.000",
+                editedAt = 1_783_800_180_000L
+            ),
+            ChatMessage(
+                id = 4,
+                sender = "Istri",
+                messageText = "Siap, ditunggu ya",
+                timestamp = 1_783_800_240_000L
+            )
+        )
+        capture("chat_thread_compact") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                DateSeparator(label = "Hari ini")
+                messages.forEachIndexed { index, msg ->
+                    ChatMessageBubble(
+                        message = msg,
+                        currentActiveSender = "Suami",
+                        showHeader = index == 0 || messages[index - 1].sender != msg.sender,
+                        delivery = if (msg.sender == "Suami") DeliveryStatus.SYNCED else null,
+                        receiptStats = if (msg.sender == "Suami") {
+                            ReceiptStats(delivered = 1, read = 1, totalOthers = 1)
+                        } else null
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun `item transaksi rekap pengeluaran dan pemasukan`() {
         val txs = listOf(
             FinancialTransaction(

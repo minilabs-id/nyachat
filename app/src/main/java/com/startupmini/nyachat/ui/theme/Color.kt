@@ -68,29 +68,30 @@ val MoneyTagMixedBgDark = listOf(
 )
 val MoneyTagMixedTextDark = Color(0xFFE8EFEA) // Putih kehijauan — kontras di atas tone dalam
 
-// Kategori chart - light mode. Palet disusun ulang (r1.8) agar lebih harmonis
-// (earthy + brand) namun TETAP AA di atas permukaan putih (semua >= 5.0:1)
-// karena warna yang sama dipakai untuk ikon & teks persentase kategori.
+// Kategori chart - light mode. Evaluasi Rekap: palet dicelupkan ke tone
+// earthy-sage yang lebih kalem (tidak menyilaukan di donut/baris) namun TETAP
+// AA di atas putih DAN di atas tint 12% (semua >= 4.5:1 di tint) karena warna
+// yang sama dipakai untuk ikon, persentase, dan potongan donut.
 val CategoryColorsLight = listOf(
-    Color(0xFF2563B8), // Blue (5.91:1)
-    Color(0xFFB8452F), // Terracotta (5.34:1)
-    Color(0xFF8A6A00), // Ochre (5.07:1)
-    Color(0xFF237A52), // Green (5.28:1)
-    Color(0xFF7A4BB0), // Violet (6.07:1)
-    Color(0xFF0E6E82), // Teal (5.88:1)
-    Color(0xFFA9551B), // Burnt orange (5.25:1)
-    Color(0xFF5C6B64)  // M2: netral untuk potongan agregat "Lainnya" (5.61:1)
+    Color(0xFF3E6B7E), // Dusty blue (5.82:1 / tint 4.93)
+    Color(0xFF9E5446), // Soft terracotta (5.51:1 / tint 4.66)
+    Color(0xFF7F6326), // Muted ochre (5.65:1 / tint 4.80)
+    Color(0xFF376F52), // Sage green (5.90:1 / tint 5.01)
+    Color(0xFF725C99), // Muted plum (5.67:1 / tint 4.81)
+    Color(0xFF2A6C75), // Calm teal (6.00:1 / tint 5.05)
+    Color(0xFF995727), // Soft amber brown (5.3:1 / tint ~4.7)
+    Color(0xFF5C6C63)  // M2: netral sage-gray untuk "Lainnya" (5.56:1)
 )
 
 // Kategori chart - dark mode (pastel muted, nyaman di layar gelap; semua >= 8.6:1
 // terhadap surface gelap #121A17).
 val CategoryColorsDark = listOf(
-    Color(0xFF8FB6FF), // Soft Blue
-    Color(0xFFFFA58F), // Soft Coral
-    Color(0xFFE9C46A), // Warm Amber
-    Color(0xFF86D6AE), // Soft Green
-    Color(0xFFC9A9F5), // Soft Lavender
-    Color(0xFF7DD3DC), // Soft Cyan
-    Color(0xFFF2B07F), // Soft Peach
-    Color(0xFFB5C4BC)  // M2: netral untuk potongan agregat "Lainnya"
+    Color(0xFF95B8D9), // Dusty blue (8.55:1)
+    Color(0xFFE8A598), // Muted coral (8.66:1)
+    Color(0xFFE3C77F), // Warm muted amber (10.75:1)
+    Color(0xFF8FD3B0), // Soft sage green (10.21:1)
+    Color(0xFFC7ABE8), // Soft lavender (8.79:1)
+    Color(0xFF86CFD6), // Calm cyan (10.04:1)
+    Color(0xFFF0B68E), // Soft peach (9.94:1)
+    Color(0xFFB7C5BD)  // M2: netral sage untuk "Lainnya" (9.90:1)
 )

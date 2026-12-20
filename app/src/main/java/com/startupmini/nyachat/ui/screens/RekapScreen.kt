@@ -1,13 +1,19 @@
 package com.startupmini.nyachat.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -22,12 +29,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -43,9 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.R
@@ -63,8 +74,10 @@ import com.startupmini.nyachat.ui.theme.Motion
 import com.startupmini.nyachat.ui.util.TransactionRow
 import com.startupmini.nyachat.ui.util.buildTransactionRows
 import com.startupmini.nyachat.ui.util.idrCurrencyFormat
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.snapshotFlow
@@ -82,6 +95,24 @@ import kotlinx.coroutines.launch
  * File ini hanya menurunkan state dari ViewModel, menghitung agregat in-memory
  * (filter bulan/kategori/tab), dan menyusun LazyColumn — tanpa mengubah behavior.
  */
+
+/** Data ringkas untuk panel detail transaksi (evaluasi Rekap: drill-down). */
+private data class RekapDetailData(
+    val title: String,
+    val subtitle: String,
+    val amountLabel: String,
+    val amount: Double,
+    /** true = pemasukan (hijau), false = pengeluaran (merah), null = ikut tanda nominal. */
+    val amountIsIncome: Boolean?,
+    val transactions: List<FinancialTransaction>,
+    val filterCategory: String? = null,
+    val filterTypeTab: Int? = null,
+    val filterMonth: Pair<Int, Int>? = null
+) {
+    val hasFilterAction: Boolean
+        get() = filterCategory != null || filterTypeTab != null || filterMonth != null
+}
+
 @Composable
 private fun CollapsibleSectionHeader(
     title: String,
@@ -302,6 +333,22 @@ fun RekapScreen(
         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "balance_banner" } }
     }
 
+    // ── Evaluasi Rekap: panel detail drill-down (saldo/pemasukan/pengeluaran/
+    // kategori/bulan tren semuanya bisa diketuk untuk melihat transaksinya). ──
+    var detail by remember { mutableStateOf<RekapDetailData?>(null) }
+    val periodText = monthLabel ?: stringResource(R.string.rekap_month_all)
+    val detailBalanceTitle = stringResource(R.string.balance_title)
+    val detailIncomeTitle = stringResource(R.string.income_label)
+    val detailExpenseTitle = stringResource(R.string.expense_label)
+    val detailNetLabel = stringResource(R.string.rekap_detail_net)
+    val detailIncomeTotalLabel = stringResource(R.string.rekap_detail_total_income)
+    val detailExpenseTotalLabel = stringResource(R.string.rekap_detail_total_expense)
+    val detailMonthSubtitle = stringResource(R.string.rekap_detail_month_subtitle)
+    val detailExpenseWord = stringResource(R.string.expense_label)
+    val sortedMonthTransactions = remember(monthTransactions) {
+        monthTransactions.sortedByDescending { it.timestamp }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -332,7 +379,43 @@ fun RekapScreen(
                         balance = balance,
                         syncStatus = syncStatus,
                         lastSyncedAtMillis = lastSyncedAtMillis,
-                        currencyFormat = currencyFormat
+                        currencyFormat = currencyFormat,
+                        onBalanceClick = {
+                            detail = RekapDetailData(
+                                title = detailBalanceTitle,
+                                subtitle = periodText,
+                                amountLabel = detailNetLabel,
+                                amount = balance,
+                                amountIsIncome = null,
+                                transactions = sortedMonthTransactions
+                            )
+                        },
+                        onIncomeClick = {
+                            detail = RekapDetailData(
+                                title = detailIncomeTitle,
+                                subtitle = periodText,
+                                amountLabel = detailIncomeTotalLabel,
+                                amount = displayIncome,
+                                amountIsIncome = true,
+                                transactions = sortedMonthTransactions.filter {
+                                    it.type == Constants.TransactionTypes.INCOME
+                                },
+                                filterTypeTab = 2
+                            )
+                        },
+                        onExpenseClick = {
+                            detail = RekapDetailData(
+                                title = detailExpenseTitle,
+                                subtitle = periodText,
+                                amountLabel = detailExpenseTotalLabel,
+                                amount = displayExpense,
+                                amountIsIncome = false,
+                                transactions = sortedMonthTransactions.filter {
+                                    it.type == Constants.TransactionTypes.EXPENSE
+                                },
+                                filterTypeTab = 1
+                            )
+                        }
                     )
                 }
             }
@@ -342,7 +425,27 @@ fun RekapScreen(
                 item(key = "multi_month_trend") {
                     MultiMonthTrendCard(
                         points = trendPoints,
-                        currencyFormat = currencyFormat
+                        currencyFormat = currencyFormat,
+                        onMonthClick = { point ->
+                            val cal = Calendar.getInstance().apply {
+                                clear()
+                                set(point.year, point.month - 1, 1)
+                            }
+                            detail = RekapDetailData(
+                                title = monthLabelFormat.format(cal.time),
+                                subtitle = detailMonthSubtitle,
+                                amountLabel = detailNetLabel,
+                                amount = point.net,
+                                amountIsIncome = null,
+                                transactions = transactions
+                                    .filter {
+                                        MonthlyAnalytics.isSameMonth(it.timestamp, point.year, point.month)
+                                    }
+                                    .sortedByDescending { it.timestamp },
+                                filterTypeTab = 0,
+                                filterMonth = point.year to point.month
+                            )
+                        }
                     )
                 }
             }
@@ -358,10 +461,23 @@ fun RekapScreen(
                         currencyFormat = currencyFormat,
                         selectedCategory = state.selectedCategory,
                         onCategoryClick = { category ->
-                            // Tap baris = filter riwayat per kategori;
-                            // tap lagi = matikan filter (item 3).
-                            state.selectedCategory =
-                                if (state.selectedCategory == category) null else category
+                            // Evaluasi Rekap: tap kategori langsung membuka detail
+                            // transaksi kategori itu; tombol "Filter riwayat" di
+                            // panel detail menerapkan filter bila diinginkan.
+                            val txs = sortedMonthTransactions.filter {
+                                it.category == category &&
+                                    it.type == Constants.TransactionTypes.EXPENSE
+                            }
+                            detail = RekapDetailData(
+                                title = category,
+                                subtitle = "$periodText · $detailExpenseWord",
+                                amountLabel = detailExpenseTotalLabel,
+                                amount = txs.sumOf { it.amount },
+                                amountIsIncome = false,
+                                transactions = txs,
+                                filterCategory = category,
+                                filterTypeTab = 1
+                            )
                         }
                     )
                 }
@@ -431,46 +547,19 @@ fun RekapScreen(
                 }
             }
 
-            // 3. Judul riwayat + tombol catat manual — bagian alur normal,
-            // tidak ikut sticky supaya header sticky fokus ke kontrol filter.
+            // 3. Judul riwayat — bagian alur normal, tidak ikut sticky.
+            // Tombol "Tambah" di sini dihapus (duplikat FAB); cukup satu aksi
+            // tambah yang selalu terlihat di kanan bawah.
             item(key = "history_title") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.rekap_history_header),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedButton(
-                        onClick = onAddTransactionClicked,
-                        shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("manual_add_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            stringResource(R.string.rekap_add),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.rekap_history_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // 3b. Header filter — sticky agar filter selalu terjangkau saat
@@ -599,6 +688,30 @@ fun RekapScreen(
         ) {
             Icon(imageVector = Icons.Rounded.Add, contentDescription = stringResource(R.string.rekap_fab_desc))
         }
+
+        // Panel detail drill-down menutupi layar (in-layout agar mudah diuji &
+        // tidak memakai Dialog terpisah); Back menutup panel.
+        detail?.let { d ->
+            BackHandler { detail = null }
+            RekapDetailOverlay(
+                detail = d,
+                currencyFormat = currencyFormat,
+                onDismiss = { detail = null },
+                onEditTransaction = { tx ->
+                    detail = null
+                    onEditTransaction(tx)
+                },
+                onApplyFilter = {
+                    state.selectedCategory = d.filterCategory
+                    d.filterTypeTab?.let { state.selectedFilterTab = it }
+                    d.filterMonth?.let {
+                        state.selectedMonth = it
+                        state.searchQuery = ""
+                    }
+                    detail = null
+                }
+            )
+        }
     }
 
     if (budgetDialogOpen) {
@@ -650,6 +763,268 @@ fun RekapScreen(
             },
             onDelete = deleteAction
         )
+    }
+}
+
+/** Panel detail transaksi yang muncul saat ringkasan/kategori/bulan diketuk. */
+@Composable
+private fun RekapDetailOverlay(
+    detail: RekapDetailData,
+    currencyFormat: NumberFormat,
+    onDismiss: () -> Unit,
+    onEditTransaction: (FinancialTransaction) -> Unit,
+    onApplyFilter: () -> Unit
+) {
+    val semantic = LocalSemanticColors.current
+    val amountColor = when (detail.amountIsIncome) {
+        true -> semantic.income
+        false -> semantic.expense
+        null -> when {
+            detail.amount > 0 -> semantic.income
+            detail.amount < 0 -> semantic.expense
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    }
+    val countText = stringResource(R.string.rekap_detail_count, detail.transactions.size)
+    val emptyText = stringResource(R.string.rekap_detail_empty)
+    val closeLabel = stringResource(R.string.rekap_detail_close)
+    val filterLabel = stringResource(R.string.rekap_detail_filter)
+    val timeFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.forLanguageTag("id-ID")) }
+    val scrimInteraction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+            .clickable(interactionSource = scrimInteraction, indication = null, onClick = onDismiss)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 0.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.84f)
+                .testTag("rekap_detail_overlay")
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = detail.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = detail.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("rekap_detail_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = closeLabel,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = detail.amountLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = currencyFormat.format(detail.amount),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = amountColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Text(
+                                text = countText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                if (detail.transactions.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = emptyText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        detail.transactions.forEach { tx ->
+                            DetailTransactionRow(
+                                transaction = tx,
+                                timeFormat = timeFormat,
+                                currencyFormat = currencyFormat,
+                                onClick = { onEditTransaction(tx) }
+                            )
+                        }
+                    }
+                }
+                if (detail.hasFilterAction) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onApplyFilter,
+                        shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("rekap_detail_filter")
+                    ) {
+                        Text(
+                            text = filterLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Baris transaksi ringkas di panel detail — ketuk untuk membuka edit transaksi. */
+@Composable
+private fun DetailTransactionRow(
+    transaction: FinancialTransaction,
+    timeFormat: SimpleDateFormat,
+    currencyFormat: NumberFormat,
+    onClick: () -> Unit
+) {
+    val semantic = LocalSemanticColors.current
+    val isIncome = transaction.type == Constants.TransactionTypes.INCOME
+    val amountColor = if (isIncome) semantic.income else semantic.expense
+    val sign = if (isIncome) "+" else "−"
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rekap_detail_tx_${transaction.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isIncome) semantic.incomeBg else semantic.expenseBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = getCategoryIcon(transaction.category),
+                    contentDescription = null,
+                    tint = amountColor,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = transaction.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${transaction.category} · ${timeFormat.format(Date(transaction.timestamp))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "$sign ${currencyFormat.format(transaction.amount)}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = amountColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 140.dp)
+            )
+        }
     }
 }
 

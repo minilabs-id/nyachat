@@ -35,7 +35,7 @@
     <string name="pin_settings_copy">Salin PIN</string>
 
     <!-- Rekap: navigasi bulan -->
-    <string name="rekap_month_all">Semua</string>
+    <string name="rekap_month_all">Semua bulan</string>
     <string name="rekap_prev_month_desc">Bulan sebelumnya</string>
     <string name="rekap_next_month_desc">Bulan berikutnya</string>
     <string name="rekap_category_filter_active">Filter: %1$s</string>
@@ -44,7 +44,17 @@
     <string name="rekap_search_clear">Hapus pencarian</string>
     <string name="rekap_search_open">Cari transaksi</string>
     <string name="rekap_search_close">Tutup pencarian</string>
-    <string name="rekap_chart_filter_hint">Ketuk kategori untuk memfilter riwayat</string>
+    <string name="rekap_chart_filter_hint">Ketuk kategori untuk melihat detail</string>
+    <string name="rekap_trend_hint">Ketuk bulan untuk melihat detail</string>
+    <string name="rekap_detail_close">Tutup detail</string>
+    <string name="rekap_detail_count">%1$d transaksi</string>
+    <string name="rekap_detail_empty">Tidak ada transaksi pada periode ini.</string>
+    <string name="rekap_detail_filter">Filter riwayat</string>
+    <string name="rekap_detail_open">Lihat detail</string>
+    <string name="rekap_detail_total_income">Total pemasukan</string>
+    <string name="rekap_detail_total_expense">Total pengeluaran</string>
+    <string name="rekap_detail_net">Selisih</string>
+    <string name="rekap_detail_month_subtitle">Rekap bulanan</string>
     <string name="rekap_budget_section_title">Anggaran Bulanan</string>
     <string name="rekap_recurring_section_title">Transaksi Berulang</string>
     <string name="rekap_section_expand">Tampilkan %1$s</string>
@@ -121,8 +131,8 @@
     <string name="rekap_insights_subtitle">Tren &amp; pola keuanganmu, dihitung langsung di perangkat</string>
     <string name="rekap_ai_action">Evaluasi</string>
     <string name="rekap_monthly_action">Bulanan</string>
-    <string name="rekap_category_header">📊 Alokasi Pengeluaran</string>
-    <string name="rekap_history_header">📝 Riwayat Transaksi</string>
+    <string name="rekap_category_header">Alokasi Pengeluaran</string>
+    <string name="rekap_history_header">Riwayat Transaksi</string>
     <string name="rekap_add">Tambah</string>
     <string name="filter_all">Semua</string>
     <string name="filter_expense">Pengeluaran</string>

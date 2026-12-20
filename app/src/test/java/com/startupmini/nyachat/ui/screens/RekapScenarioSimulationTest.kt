@@ -836,4 +836,97 @@ class RekapScenarioSimulationTest {
         assertInsideRoot("recurring_expanded", bounds("recurring_section_card"))
     }
 
+    // ── 21. Drill-down detail dari banner saldo ────────────────────────────
+
+    @Test
+    fun `simulasi detail dari banner saldo pengeluaran pemasukan dan total`() {
+        val state = RekapScreenState().apply { selectedMonth = 2025 to 3 }
+        setFullRekap(state = state)
+        // Pengeluaran
+        composeRule.onNodeWithTag("balance_detail_expense").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()
+        composeRule.onNodeWithText("Belanja sembako mingguan di pasar", useUnmergedTree = true)
+            .assertIsDisplayed()
+        assertTrue(
+            "nominal pengeluaran tampil di detail",
+            composeRule.onAllNodesWithText(fmt.format(4_250_000.0), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        snap("21_detail_expense")
+        // Filter riwayat dari detail pengeluaran
+        composeRule.onNodeWithTag("rekap_detail_filter").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, state.selectedFilterTab)
+        assertTrue(
+            "overlay tertutup setelah filter",
+            composeRule.onAllNodesWithTag("rekap_detail_overlay", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+        // Pemasukan: buka lagi, cek judul + transaksi gaji.
+        composeRule.onNodeWithTag("balance_detail_income").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Gaji bulanan", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("rekap_detail_close").performClick()
+        composeRule.waitForIdle()
+        // Total saldo
+        composeRule.onNodeWithTag("balance_detail_balance").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()
+        assertTrue(
+            "detail saldo memuat transaksi pemasukan & pengeluaran",
+            composeRule.onAllNodesWithText("Belanja sembako mingguan di pasar", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Gaji bulanan", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithTag("rekap_detail_close").performClick()
+    }
+
+    // ── 22. Drill-down detail dari kategori pengeluaran ────────────────────
+
+    @Test
+    fun `simulasi detail dari kategori pengeluaran dan filter riwayat`() {
+        val state = RekapScreenState().apply { selectedMonth = 2025 to 3 }
+        setFullRekap(state = state, initialIndex = 2)
+        composeRule.onNodeWithTag("category_row_${Constants.Categories.GROCERIES}").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()
+        composeRule.onNodeWithText("Belanja sembako mingguan di pasar", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("rekap_detail_tx_2").assertIsDisplayed()
+        snap("22_detail_category")
+        composeRule.onNodeWithTag("rekap_detail_filter").performClick()
+        composeRule.waitForIdle()
+        assertEquals(Constants.Categories.GROCERIES, state.selectedCategory)
+        assertEquals(1, state.selectedFilterTab)
+        assertTrue(
+            "overlay tertutup setelah filter kategori",
+            composeRule.onAllNodesWithTag("rekap_detail_overlay", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    // ── 23. Drill-down detail dari bulan pada tren ─────────────────────────
+
+    @Test
+    fun `simulasi detail dari bulan pada grafik tren`() {
+        val state = RekapScreenState().apply { selectedMonth = 2025 to 3 }
+        setFullRekap(state = state)
+        composeRule.onNodeWithTag("trend_month_2025_3").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("rekap_detail_tx_8").assertIsDisplayed()
+        snap("23_detail_month")
+        composeRule.onNodeWithTag("rekap_detail_filter").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2025 to 3, state.selectedMonth)
+        assertEquals(0, state.selectedFilterTab)
+        assertTrue(
+            "overlay tertutup setelah filter bulan",
+            composeRule.onAllNodesWithTag("rekap_detail_overlay", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+    }
+
 }

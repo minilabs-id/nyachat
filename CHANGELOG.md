@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   filter/AI 40dp → 48dp, banner saldo lebih ringkas (197dp → 173dp), kartu
   transaksi menampilkan jam saja (tanggal sudah ada di day header) dan lebih
   rapat (72dp → 68dp).
+- **Evaluasi Rekap lanjutan (drill-down + warna + antiredudansi):** semua
+  ringkasan bisa diketuk untuk melihat detail transaksinya — Saldo, Pemasukan,
+  Pengeluaran (banner), tiap kategori pengeluaran (breakdown), dan tiap bulan
+  di grafik tren — dalam panel detail dengan ringkasan nominal, jumlah
+  transaksi, daftar transaksi (ketuk untuk ubah), plus tombol "Filter
+  riwayat". Duplikasi dirampingkan: tombol "Tambah" di judul riwayat dihapus
+  (cukup FAB), emoji pada judul section dihapus, label bulan "Semua" →
+  "Semua bulan" agar tidak kembar dengan tab jenis "Semua". Palet kategori
+  light/dark dicelupkan ke tone earthy-sage yang lebih nyaman di mata (tetap
+  AA ≥4.5:1 di atas tint).
 
 ## [Unreleased] - 2026-12-03 (r1.7.6 — updater in-app menunjuk repo rilis yang benar)
 

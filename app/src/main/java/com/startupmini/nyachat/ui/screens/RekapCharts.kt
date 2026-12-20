@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.rounded.HomeWork
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -63,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,9 +95,15 @@ fun BalanceBannerCard(
     // 3.8: waktu terakhir sinkron — ditampilkan "Tersinkron · HH:mm" saat SYNCED.
     lastSyncedAtMillis: Long? = null,
     // L5: satu formatter dipakai ulang dari RekapScreen.
-    currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
+    currencyFormat: NumberFormat = remember { idrCurrencyFormat() },
+    // Evaluasi Rekap: tiap rekap (saldo/pemasukan/pengeluaran) bisa diketuk
+    // untuk membuka detail transaksi terkait.
+    onBalanceClick: (() -> Unit)? = null,
+    onIncomeClick: (() -> Unit)? = null,
+    onExpenseClick: (() -> Unit)? = null
 ) {
     val semantic = LocalSemanticColors.current
+    val openDetailLabel = stringResource(R.string.rekap_detail_open)
     // B-M8: displaySmall (36sp) terpotong di layar 320dp — turunkan satu step
     // pada layar sempit supaya nominal tetap terbaca utuh tanpa clip.
     val isNarrowScreen = LocalConfiguration.current.screenWidthDp < 360
@@ -156,29 +166,53 @@ fun BalanceBannerCard(
             // teks berubah ("Rp 0" ⇄ "Rp 28.090.901"). Warna dihitung per-state
             // `bal` supaya angka lama pudar dengan warnanya sendiri saat saldo
             // berpindah tanda (reviewer).
-            AnimatedContent(
-                targetState = balance,
-                transitionSpec = {
-                    fadeIn(animationSpec = Motion.base()) togetherWith
-                        fadeOut(animationSpec = Motion.base())
-                },
-                label = "balanceAmount",
-                modifier = Modifier.fillMaxWidth()
-            ) { bal ->
-                val balColor = when {
-                    bal > 0 -> semantic.income
-                    bal < 0 -> semantic.expense
-                    else -> MaterialTheme.colorScheme.onSurface
-                }
-                Text(
-                    text = currencyFormat.format(bal),
-                    style = if (isNarrowScreen) MaterialTheme.typography.headlineSmall
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("balance_detail_balance")
+                    .then(
+                        if (onBalanceClick != null) Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button, onClickLabel = openDetailLabel, onClick = onBalanceClick)
+                        else Modifier
+                    )
+            ) {
+                AnimatedContent(
+                    targetState = balance,
+                    transitionSpec = {
+                        fadeIn(animationSpec = Motion.base()) togetherWith
+                            fadeOut(animationSpec = Motion.base())
+                    },
+                    label = "balanceAmount",
+                    modifier = Modifier.fillMaxWidth()
+                ) { bal ->
+                    val balColor = when {
+                        bal > 0 -> semantic.income
+                        bal < 0 -> semantic.expense
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = currencyFormat.format(bal),
+                            style = if (isNarrowScreen) MaterialTheme.typography.headlineSmall
                             else MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = balColor,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
+                            fontWeight = FontWeight.Bold,
+                            color = balColor,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (onBalanceClick != null) {
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             // Income and Expense Breakdown
@@ -187,7 +221,17 @@ fun BalanceBannerCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 // Income Summary
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("balance_detail_income")
+                        .then(
+                            if (onIncomeClick != null) Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button, onClickLabel = openDetailLabel, onClick = onIncomeClick)
+                            else Modifier
+                        )
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // L3: arah mengikuti semantik tren — pemasukan naik (↑),
                         // pengeluaran turun (↓) — + deskripsi untuk TalkBack.
@@ -203,6 +247,15 @@ fun BalanceBannerCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                         )
+                        if (onIncomeClick != null) {
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     // Audit motion: crossfade konsisten dengan saldo utama.
@@ -232,7 +285,17 @@ fun BalanceBannerCard(
                 Spacer(modifier = Modifier.width(16.dp))
 
                 // Expense Summary
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("balance_detail_expense")
+                        .then(
+                            if (onExpenseClick != null) Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button, onClickLabel = openDetailLabel, onClick = onExpenseClick)
+                            else Modifier
+                        )
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
@@ -246,6 +309,15 @@ fun BalanceBannerCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                         )
+                        if (onExpenseClick != null) {
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     // Audit motion: crossfade konsisten dengan saldo utama.
@@ -389,7 +461,7 @@ fun CategoryProgressRow(
             // sejajar dengan segmented tab di header riwayat. TalkBack tetap
             // mengumumkan "Terpilih/Tidak terpilih".
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)
                 else Color.Transparent
             )
             .then(
@@ -738,10 +810,13 @@ fun DonutChart(
 fun MultiMonthTrendCard(
     points: List<MonthlyTrendPoint>,
     currencyFormat: NumberFormat,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Evaluasi Rekap: tiap baris bulan bisa diketuk untuk melihat detail bulan itu.
+    onMonthClick: ((MonthlyTrendPoint) -> Unit)? = null
 ) {
     if (points.isEmpty()) return
     val semantic = LocalSemanticColors.current
+    val openDetailLabel = stringResource(R.string.rekap_detail_open)
     val maxValue = remember(points) {
         points.maxOf { maxOf(it.income, it.expense) }.coerceAtLeast(1.0)
     }
@@ -760,7 +835,7 @@ fun MultiMonthTrendCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -777,9 +852,27 @@ fun MultiMonthTrendCard(
                     fontWeight = FontWeight.Medium
                 )
             }
+            if (onMonthClick != null) {
+                Text(
+                    text = stringResource(R.string.rekap_trend_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             points.forEach { point ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .testTag("trend_month_${point.year}_${point.month}")
+                        .then(
+                            if (onMonthClick != null) Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button, onClickLabel = openDetailLabel) {
+                                    onMonthClick(point)
+                                }
+                            else Modifier
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -428,8 +431,51 @@ fun RekapScreen(
                 }
             }
 
-            // 3. Header Riwayat + filter — sticky agar filter selalu terjangkau
-            // saat men-scroll daftar transaksi yang panjang (audit P1.3).
+            // 3. Judul riwayat + tombol catat manual — bagian alur normal,
+            // tidak ikut sticky supaya header sticky fokus ke kontrol filter.
+            item(key = "history_title") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.rekap_history_header),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = onAddTransactionClicked,
+                        shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("manual_add_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            stringResource(R.string.rekap_add),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // 3b. Header filter — sticky agar filter selalu terjangkau saat
+            // men-scroll riwayat panjang (audit P1.3 + evaluasi Rekap: header
+            // dirampingkan, pencarian dilipat di balik ikon).
             stickyHeader(key = "rekap_history_header") {
                 RekapFilterHeader(
                     bannerVisible = bannerVisible,
@@ -440,7 +486,6 @@ fun RekapScreen(
                     onTabSelected = { state.selectedFilterTab = it },
                     selectedCategory = state.selectedCategory,
                     onClearCategory = { state.selectedCategory = null },
-                    onAddTransactionClicked = onAddTransactionClicked,
                     searchQuery = state.searchQuery,
                     onSearchQueryChange = { state.searchQuery = it }
                 )

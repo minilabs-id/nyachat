@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,7 +68,9 @@ fun InsightsAiCard(
         shape = RoundedCornerShape(Constants.Ui.CORNER_L.dp),
         // Tanpa shadow — konsisten dengan prinsip chat (audit 2026-08-12).
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("ai_insights_card")
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -171,6 +174,7 @@ fun InsightsAiCard(
                     shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("ai_monthly_button")
                 ) {
                     if (isMonthlyLoading) {
@@ -202,6 +206,7 @@ fun InsightsAiCard(
                     shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("ai_audit_button")
                 ) {
                     if (isAuditLoading) {

@@ -101,14 +101,16 @@ internal fun RekapMonthNav(
     onStep: (Int) -> Unit,
     onClear: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().testTag("rekap_month_nav")) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
                 onClick = { onStep(-1) },
-                modifier = Modifier.testTag("rekap_prev_month")
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("rekap_prev_month")
             ) {
                 Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.rekap_prev_month_desc))
             }
@@ -144,7 +146,9 @@ internal fun RekapMonthNav(
             IconButton(
                 onClick = { onStep(1) },
                 enabled = selectedMonth != null && selectedMonth != currentYearMonth,
-                modifier = Modifier.testTag("rekap_next_month")
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("rekap_next_month")
             ) {
                 Icon(Icons.Rounded.ChevronRight, stringResource(R.string.rekap_next_month_desc))
             }
@@ -173,9 +177,11 @@ internal fun RekapMonthNav(
 }
 
 /**
- * Header riwayat sticky (audit P1.3): chip saldo ringkas saat banner ter-scroll
- * keluar + judul + tombol catat manual + segmented filter + chip filter
- * kategori aktif. State (tab/filter/kategori) di-hoist ke RekapScreen.
+ * Header filter sticky (audit P1.3 + evaluasi Rekap): chip saldo ringkas
+ * saat banner ter-scroll keluar + segmented filter + ikon pencarian lipat +
+ * chip filter kategori aktif. Judul riwayat & tombol catat manual dipindah
+ * ke alur normal (tidak sticky) supaya header tidak memakan layar.
+ * State (tab/filter/kategori) di-hoist ke RekapScreen.
  */
 @Composable
 internal fun RekapFilterHeader(
@@ -187,13 +193,17 @@ internal fun RekapFilterHeader(
     onTabSelected: (Int) -> Unit,
     selectedCategory: String?,
     onClearCategory: () -> Unit,
-    onAddTransactionClicked: () -> Unit,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {}
 ) {
+    // Pencarian dilipat di balik ikon agar header sticky ringkas; otomatis
+    // terbuka bila query sudah terisi (restore state / hasil pencarian).
+    var searchExpanded by remember { mutableStateOf(searchQuery.isNotEmpty()) }
+    val showSearch = searchExpanded || searchQuery.isNotEmpty()
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("rekap_filter_header")
             .background(MaterialTheme.colorScheme.background)
             .padding(bottom = 4.dp)
     ) {
@@ -204,8 +214,9 @@ internal fun RekapFilterHeader(
         // (diverifikasi live: chip filter kategori tidak pernah ter-render).
         // B-L: animateContentSize di stickyHeader bikin jitter saat scroll cepat
         // (tinggi header berubah tiap frame) → slot pakai tinggi TETAP.
-        Column(
-            modifier = Modifier.height(if (!bannerVisible) 48.dp else 0.dp)
+        Box(
+            modifier = Modifier.height(if (!bannerVisible) 40.dp else 0.dp),
+            contentAlignment = Alignment.Center
         ) {
             if (!bannerVisible) {
                 Surface(
@@ -220,7 +231,7 @@ internal fun RekapFilterHeader(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -246,55 +257,17 @@ internal fun RekapFilterHeader(
             }
         }
 
+        // Segmented filter + ikon pencarian dalam SATU baris (56dp).
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = stringResource(R.string.rekap_history_header),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                // B-M2: judul tidak boleh menimpa tombol "Tambah" di layar sempit.
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-
-            OutlinedButton(
-                onClick = onAddTransactionClicked,
-                shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                // B28: tinggi interaksi minimal 48dp walau padding konten kecil.
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("manual_add_button")
+            Surface(
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    stringResource(R.string.rekap_add),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Custom Segmented Control
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp)
-        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,10 +336,36 @@ internal fun RekapFilterHeader(
             }
         }
 
+            IconButton(
+                onClick = {
+                    if (showSearch) {
+                        if (searchQuery.isNotEmpty()) onSearchQueryChange("")
+                        searchExpanded = false
+                    } else {
+                        searchExpanded = true
+                    }
+                },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("rekap_search_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(
+                        if (showSearch) R.string.rekap_search_close else R.string.rekap_search_open
+                    ),
+                    tint = if (showSearch) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         // r1.9 (UX P0): pencarian transaksi — deskripsi, kategori, pencatat, atau
         // potongan nominal (digit). Hasil ikut ter-scope tab/bulan/kategori.
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        // Dieksekusi hanya saat dibuka supaya header tidak memakan layar.
+        if (showSearch) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
             modifier = Modifier
@@ -389,7 +388,10 @@ internal fun RekapFilterHeader(
             },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
+                    IconButton(
+                        onClick = { onSearchQueryChange("") },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.rekap_search_clear),
@@ -401,7 +403,8 @@ internal fun RekapFilterHeader(
             singleLine = true,
             shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
             textStyle = MaterialTheme.typography.bodyMedium
-        )
+            )
+        }
 
         // Chip filter kategori aktif (dari tap baris breakdown — item 3).
         // Tap chip untuk menghapus filter dan kembali ke semua kategori.
@@ -416,10 +419,12 @@ internal fun RekapFilterHeader(
                     onClick = onClearCategory,
                     shape = RoundedCornerShape(Constants.Ui.CORNER_S.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.testTag("rekap_category_filter_chip")
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("rekap_category_filter_chip")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -462,6 +467,7 @@ internal fun RekapEmptyState(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("rekap_empty_state")
             .padding(vertical = 8.dp)
     ) {
         Column(
@@ -490,7 +496,9 @@ internal fun RekapEmptyState(
                 OutlinedButton(
                     onClick = onClearFilter,
                     shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
-                    modifier = Modifier.testTag("rekap_clear_filter_button")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("rekap_clear_filter_button")
                 ) {
                     Text(stringResource(R.string.ux_clear_filter))
                 }
@@ -548,7 +556,9 @@ fun TransactionItemCard(
     val isIncome = transaction.type == Constants.TransactionTypes.INCOME
     val semantic = LocalSemanticColors.current
 
-    val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.forLanguageTag("id-ID")) }
+    // Evaluasi Rekap: baris sudah dikelompokkan TransactionDayHeader (tanggal
+    // lengkap), jadi kartu cukup menampilkan jam — tidak menduplikasi tanggal.
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")) }
 
     val amountColor = if (isIncome) semantic.income else semantic.expense
     val amountPrefix = if (isIncome) "+ " else "- "
@@ -646,7 +656,7 @@ fun TransactionItemCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -656,8 +666,8 @@ fun TransactionItemCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (isIncome) semantic.incomeBg else semantic.expenseBg),
                         contentAlignment = Alignment.Center
                     ) {
@@ -665,7 +675,7 @@ fun TransactionItemCard(
                             imageVector = getCategoryIcon(transaction.category),
                             contentDescription = null,
                             tint = if (isIncome) semantic.income else semantic.expense,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
@@ -731,7 +741,7 @@ fun TransactionItemCard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = dateFormat.format(Date(transaction.timestamp)),
+                            text = timeFormat.format(Date(transaction.timestamp)),
                             style = MaterialTheme.typography.labelSmall,
                             // B22: timestamp penuh (bukan alpha 0.7) — kontras teks
                             // kecil sudah memadai di kedua mode tema.

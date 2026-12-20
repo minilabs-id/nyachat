@@ -42,6 +42,8 @@
     <string name="rekap_category_filter_clear">Hapus filter kategori</string>
     <string name="rekap_search_placeholder">Cari transaksi, kategori, nominal…</string>
     <string name="rekap_search_clear">Hapus pencarian</string>
+    <string name="rekap_search_open">Cari transaksi</string>
+    <string name="rekap_search_close">Tutup pencarian</string>
     <string name="rekap_chart_filter_hint">Ketuk kategori untuk memfilter riwayat</string>
     <string name="rekap_budget_section_title">Anggaran Bulanan</string>
     <string name="rekap_recurring_section_title">Transaksi Berulang</string>

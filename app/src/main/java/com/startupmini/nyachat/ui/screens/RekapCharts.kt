@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -109,13 +110,15 @@ fun BalanceBannerCard(
         // chat & composer — shadow memberi kesan "ditempel di panel lain".
         // Elevasi dihapus; hierarki tetap jelas lewat warna surface vs background.
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("balance_banner_card")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header Row
             Row(
@@ -380,6 +383,7 @@ fun CategoryProgressRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Constants.Ui.CORNER_M.dp))
+            .testTag("category_row_$category")
             // Tap baris mem-filter riwayat per kategori (item 3); highlight saat aktif.
             // B26: Role.Tab (bukan Role.Button) — ini adalah pemilih filter,
             // sejajar dengan segmented tab di header riwayat. TalkBack tetap
@@ -432,7 +436,11 @@ fun CategoryProgressRow(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                // Jangan beri weight pada kolom nominal: Row pembungkus ini
+                // diukur wrap-content; weight di dalamnya membuatnya mengambil
+                // seluruh lebar dan menghancurkan nama kategori (temuan
+                // simulasi: nama kategori jadi 0px).
+                Column(horizontalAlignment = Alignment.End) {
                     // M8: nominal panjang dipotong elipsis, tidak menimpa badge %.
                     Text(
                         text = currencyFormat.format(amount),
@@ -577,7 +585,9 @@ internal fun RekapCategoryBreakdown(
             shape = RoundedCornerShape(Constants.Ui.CORNER_L.dp),
             // Tanpa shadow — konsisten dengan prinsip chat (audit 2026-08-12).
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("category_breakdown_card")
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -742,7 +752,9 @@ fun MultiMonthTrendCard(
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("multi_month_trend_card")
     ) {
         Column(
             modifier = Modifier

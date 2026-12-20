@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Laporan AI sangat panjang dilipat 8 baris + tombol "Selengkapnya"/
   "Lebih sedikit" (pesan pengguna tetap mengalir penuh). Ditambah skenario uji
   font 2× di 320dp dan tata letak RTL.
+- **Evaluasi menyeluruh menu Rekap (20 skenario simulasi):** perbaikan bug
+  nama kategori breakdown yang tergencet jadi 0px (kolom nominal tidak lagi
+  merebut seluruh lebar), header sticky dirampingkan 232dp → 100dp dengan
+  pencarian dilipat di balik ikon + judul/tombol Tambah dipindah ke alur
+  normal, chip filter kategori 28dp → 36dp, tombol navigasi bulan/hapus
+  filter/AI 40dp → 48dp, banner saldo lebih ringkas (197dp → 173dp), kartu
+  transaksi menampilkan jam saja (tanggal sudah ada di day header) dan lebih
+  rapat (72dp → 68dp).
 
 ## [Unreleased] - 2026-12-03 (r1.7.6 — updater in-app menunjuk repo rilis yang benar)
 

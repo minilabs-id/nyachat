@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -217,6 +219,11 @@ fun ChatMessageBubble(
 ) {
     val isAi = message.sender == Constants.Sender.AI
     val isMe = message.sender == currentActiveSender
+    // r1.7.7 (evaluasi kritik): laporan AI yang sangat panjang dilipat 8 baris
+    // dengan tombol "Selengkapnya" — teks pengguna biasa tetap mengalir penuh
+    // (tidak ada pemotongan paksa).
+    var aiExpanded by remember(message.id) { mutableStateOf(false) }
+    var aiOverflow by remember(message.id) { mutableStateOf(false) }
     // isDark dari token semantik (single source of truth) — sebelumnya
     // luminance() < 0.5f (pola rapuh yang malah bertentangan dengan
     // semantic.isDark di baris-baris lain file ini).
@@ -664,13 +671,34 @@ fun ChatMessageBubble(
                 }
                 // Isi utama lebih dulu, lampiran menyusul di bawahnya.
                 if (message.messageText.isNotBlank()) {
-                    // r1.7.7: tidak dipotong paksa 2 baris — pesan panjang
-                    // mengalir alami di dalam bubble (lebar tetap dibatasi 280dp).
+                    // r1.7.7: pesan pengguna mengalir alami (tanpa potong paksa);
+                    // khusus AI: lipat 8 baris + tombol Selengkapnya bila overflow.
+                    val collapsedAi = isAi && !aiExpanded
                     Text(
                         text = message.messageText,
                         style = bodyChat,
-                        color = textColor
+                        color = textColor,
+                        maxLines = if (collapsedAi) 8 else Int.MAX_VALUE,
+                        overflow = if (collapsedAi) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        onTextLayout = { layout ->
+                            if (collapsedAi && layout.hasVisualOverflow) aiOverflow = true
+                        }
                     )
+                    if (isAi && (aiOverflow || aiExpanded)) {
+                        Text(
+                            text = stringResource(
+                                if (aiExpanded) R.string.chat_show_less else R.string.chat_show_more
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = senderColor,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clickable { aiExpanded = !aiExpanded }
+                                .semantics { role = Role.Button }
+                                .testTag("chat_ai_toggle_${message.id}")
+                        )
+                    }
                 }
                 if (message.filePath != null) {
                     if (message.messageText.isNotBlank()) Spacer(modifier = Modifier.height(4.dp))
@@ -777,6 +805,7 @@ private fun AttachedFileCard(
         color = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
         modifier = Modifier
             .widthIn(max = 210.dp)
+            .heightIn(min = 36.dp)
             .semantics { contentDescription = "$fileName, $fallbackLabel" }
             .combinedClickable(onClick = { onOpenFile?.invoke() })
     ) {
@@ -854,13 +883,13 @@ private fun FinancialBadge(
     // Badge bisa di-tap untuk membuka transaksi di Rekap — inner clickable
     // menang atas combinedClickable bubble. Label aksesibilitas di-hoist.
     val badgeDesc = stringResource(R.string.chat_open_transaction_desc)
-    // r1.7.7 (bubble ringkas): area sentuh badge jadi 24dp — tidak lagi
-    // memaksa footer setinggi 48dp (dulu bubble berbadge jadi tinggi).
+    // r1.7.7 (bubble ringkas) + evaluasi kritik: area sentuh badge dinaikkan
+    // dari 24dp ke 36dp (kompromi keterbacaan/aksesibilitas tanpa memaksa 48dp).
     val badgeClickModifier = if (onOpenTransaction != null) {
         Modifier
             .testTag("financial_badge_${message.id}")
-            .heightIn(min = 24.dp)
-            .widthIn(min = 24.dp)
+            .heightIn(min = 36.dp)
+            .widthIn(min = 36.dp)
             .clickable(onClick = onOpenTransaction)
             .semantics {
                 contentDescription = badgeDesc
@@ -1085,19 +1114,19 @@ private fun ChatMediaBubbleContent(
 }
 
 /**
- * Footer pesan — kluster SATU BARIS ala WhatsApp: [spark AI] [badge finansial]
- * ... [indikator] [waktu]. Wrap-content (TIDAK fillMaxWidth): bubble teks tetap
- * selebar isi terpanjang (bukan melebar penuh ke 300dp), sehingga area tengah
- * bubble tidak pernah tertutup elemen clickable badge — long-press/menu tetap
- * responsif. Dipakai footer bubble teks & media.
+ * Footer metadata pesan — dua grup yang mengalir alami (FlowRow):
+ *  - grup 1: [spark AI] [badge finansial]
+ *  - grup 2: [indikator status] [waktu] [ikon diedit]
+ * Normalnya satu baris; bila ruang tidak cukup (font besar, banyak anggota,
+ * media sempit) grup 2 turun ke baris berikutnya — TIDAK ada yang dipaksa
+ * tergencet/terpotong. Wrap-content (tidak fillMaxWidth) supaya bubble teks
+ * tetap selebar isinya dan long-press tetap responsif.
  *
  * r1.7.3 (permintaan user): posisi footer disesuaikan jenis pesan:
- *  - [placeTimeAtStart] = true (bubble TEKS)   → footer di pojok KIRI-bawah.
- *  - [placeTimeAtStart] = false (bubble GAMBAR) → footer tetap di pojok
- *    kanan-bawah (tempatnya tidak berubah).
- * Indikator status (lingkaran) selalu diletakkan di KIRI waktu:
- * [lingkaran] [waktu].
+ *  - [placeTimeAtStart] = true (bubble TEKS)   → pojok KIRI-bawah.
+ *  - [placeTimeAtStart] = false (bubble GAMBAR) → pojok KANAN-bawah.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.MessageFooterRow(
     message: ChatMessage,
@@ -1115,52 +1144,60 @@ private fun ColumnScope.MessageFooterRow(
     modifier: Modifier = Modifier
 ) {
     val editedLabel = stringResource(R.string.chat_edited)
-    Row(
+    val hasMeta = isProcessing || (message.isFinancial && message.detectedAmount != null)
+    val hasTimeBlock = isMe || showTimeForAll
+    FlowRow(
         modifier = modifier.align(if (placeTimeAtStart) Alignment.Start else Alignment.End),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        if (isProcessing) {
-            AiProcessingSpark(
-                tint = timeColor,
-                iconSize = 11.dp,
-                modifier = Modifier.padding(end = 3.dp)
-            )
-        }
-        if (message.isFinancial && message.detectedAmount != null) {
-            FinancialBadge(
-                message = message,
-                onOpenTransaction = onOpenTransaction
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-        }
-        if (isMe || showTimeForAll) {
-            // A-L3: indikator status tetap hanya untuk pesan milik sendiri;
-            // jam ikut tampil untuk pesan masuk saat showTimeForAll = true.
-            if (isMe) {
-                // r1.7.3 (permintaan user): indikator status di KIRI waktu —
-                // [lingkaran] [waktu], konsisten untuk bubble teks & gambar.
-                MessageStatusIndicators(
-                    delivery = delivery,
-                    receiptStats = receiptStats,
-                    tint = timeColor,
-                    modifier = Modifier.padding(end = 2.dp)
-                )
+        if (hasMeta) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isProcessing) {
+                    AiProcessingSpark(
+                        tint = timeColor,
+                        iconSize = 11.dp,
+                        modifier = Modifier.padding(end = 3.dp)
+                    )
+                }
+                if (message.isFinancial && message.detectedAmount != null) {
+                    FinancialBadge(
+                        message = message,
+                        onOpenTransaction = onOpenTransaction
+                    )
+                }
             }
-            Text(
-                text = timeDisplay,
-                style = MaterialTheme.typography.labelSmall,
-                color = timeColor
-            )
-            // r1.7.7: penanda "diedit" berupa ikon pensil kecil di samping
-            // waktu — tidak menambah kata/lebar footer.
-            if (message.editedAt != null) {
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = editedLabel,
-                    tint = timeColor,
-                    modifier = Modifier.size(10.dp)
+        }
+        if (hasTimeBlock) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // A-L3: indikator status tetap hanya untuk pesan milik sendiri;
+                // jam ikut tampil untuk pesan masuk saat showTimeForAll = true.
+                if (isMe) {
+                    // r1.7.3 (permintaan user): indikator status di KIRI waktu —
+                    // [lingkaran] [waktu], konsisten untuk bubble teks & gambar.
+                    MessageStatusIndicators(
+                        delivery = delivery,
+                        receiptStats = receiptStats,
+                        tint = timeColor,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+                }
+                Text(
+                    text = timeDisplay,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = timeColor
                 )
+                // r1.7.7: penanda "diedit" berupa ikon pensil kecil di samping
+                // waktu — tidak menambah kata/lebar footer.
+                if (message.editedAt != null) {
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = editedLabel,
+                        tint = timeColor,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
             }
         }
     }

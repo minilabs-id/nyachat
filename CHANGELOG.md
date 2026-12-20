@@ -18,11 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dihapus); media dibatasi 270×320; waktu overlay juga tampil di foto masuk.
 - **Alur daftar rapat:** jarak antar pesan satu pengirim 1dp, awal grup 8dp,
   padding daftar 10/8dp. Versi dinaikkan ke `r1.7.7` (versionCode 43).
-- **Hasil simulasi 17 skenario chat & perbaikan:** foto kecil (80×110dp) yang
+- **Hasil simulasi 19 skenario chat & perbaikan:** foto kecil (80×110dp) yang
   punya caption/badge tidak lagi menyusutkan badge nominal jadi 60dp — kolom
   media ber-footer minimum 240dp dan foto ditengahkan. Kartu lampiran kini
   membedakan ikon PDF vs dokumen generik + label ekstensi (XLSX/JPG/DOCX)
   sehingga jenis file tetap terlihat walau nama panjang ter-ellipsis.
+- **Evaluasi kritik & penyempurnaan:** footer metadata memakai `FlowRow` —
+  bila ruang tidak cukup (font 2×, banyak anggota, media sempit) grup
+  status/waktu turun baris alami, tidak memaksa badge tergencet. Target sentuh
+  badge & kartu lampiran dinaikkan 24dp → 36dp (kompromi tetap ringkas).
+  Laporan AI sangat panjang dilipat 8 baris + tombol "Selengkapnya"/
+  "Lebih sedikit" (pesan pengguna tetap mengalir penuh). Ditambah skenario uji
+  font 2× di 320dp dan tata letak RTL.
 
 ## [Unreleased] - 2026-12-03 (r1.7.6 — updater in-app menunjuk repo rilis yang benar)
 

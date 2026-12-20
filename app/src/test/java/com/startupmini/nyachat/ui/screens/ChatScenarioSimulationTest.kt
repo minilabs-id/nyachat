@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -24,7 +25,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.startupmini.nyachat.Constants
@@ -78,13 +81,15 @@ class ChatScenarioSimulationTest {
     private fun setScene(
         dark: Boolean = false,
         fontScale: Float = 1f,
+        rtl: Boolean = false,
         content: @Composable () -> Unit
     ) {
         composeRule.setContent {
             CoupleFinanceTheme(darkTheme = dark) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale)
+                    LocalDensity provides Density(density.density, fontScale),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 ) {
                     Box(
                         modifier = Modifier
@@ -115,7 +120,7 @@ class ChatScenarioSimulationTest {
         fontScale: Float = 1f,
         content: @Composable () -> Unit
     ) {
-        setScene(dark, fontScale, content)
+        setScene(dark = dark, fontScale = fontScale, content = content)
         snap(name)
     }
 
@@ -330,7 +335,9 @@ class ChatScenarioSimulationTest {
         assertTrue("badge tidak melewati bubble", badge.right <= b.right + px(1f))
         assertTrue("waktu tidak melewati bubble", timeBounds.right <= b.right + px(1f))
         assertTrue("badge cukup lebar untuk nominal (${badge.width}px)", badge.width >= px(90f))
-        assertTrue("badge & waktu tidak tumpang tindih", badge.right <= timeBounds.left + px(1f))
+        val overlap = badge.right > timeBounds.left && timeBounds.right > badge.left &&
+            badge.bottom > timeBounds.top && timeBounds.bottom > badge.top
+        assertTrue("badge & waktu tidak tumpang tindih (boleh wrap baris)", !overlap)
     }
 
     // ── 6. Balasan + diedit ────────────────────────────────────────────────
@@ -425,7 +432,7 @@ class ChatScenarioSimulationTest {
                 .fetchSemanticsNodes()
             assertTrue("kartu lampiran ${i + 1} tampil", nodes.isNotEmpty())
             val card = nodes.first().boundsInRoot
-            assertTrue("kartu lampiran ${i + 1} satu baris (tinggi=${card.height}px)", card.height <= px(34f))
+            assertTrue("kartu lampiran ${i + 1} satu baris (tinggi=${card.height}px)", card.height <= px(38f))
             val b = bubbleBounds(50L + i)
             assertTrue("kartu lampiran ${i + 1} di dalam bubble", card.right <= b.right + px(1f))
         }
@@ -588,11 +595,10 @@ class ChatScenarioSimulationTest {
     @Test
     fun `simulasi AI memproses dan laporan AI panjang`() {
         val report = "Ringkasan keuangan bulan ini:\n" +
-            "• Pemasukan: Rp8.500.000\n" +
-            "• Pengeluaran: Rp4.250.000\n" +
-            "• Sisa saldo: Rp4.250.000\n\n" +
-            "Kategori terbesar adalah Makanan & Minuman (Rp1.200.000), diikuti Tagihan & Utilitas " +
-            "(Rp950.000). Saran: sisihkan Rp500.000 untuk dana darurat dan kurangi jajan mingguan."
+            (1..10).joinToString("\n") { i ->
+                "• Pos $i: pengeluaran Rp${i}50.000 untuk kebutuhan rumah tangga bulan ini"
+            } +
+            "\n\nSaran: sisihkan Rp500.000 untuk dana darurat dan kurangi jajan mingguan."
         setScene {
             ChatMessageBubble(
                 message = ChatMessage(id = 80, sender = "Suami", messageText = "Rekap pengeluaran bulan ini", timestamp = ts),
@@ -605,10 +611,27 @@ class ChatScenarioSimulationTest {
         }
         snap("14_ai_processing_and_report")
         val b = bubbleBounds(81)
-        val text = composeRule.onNodeWithText(report, useUnmergedTree = true)
+        val collapsedText = composeRule.onNodeWithText(report, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        assertTrue("laporan AI mengalir penuh (tinggi=${text.height}px)", text.height > px(100f))
-        assertTrue("laporan AI di dalam bubble", text.left >= b.left - px(1f) && text.right <= b.right + px(1f))
+        assertTrue("laporan AI panjang dilipat 8 baris (tinggi=${collapsedText.height}px)", collapsedText.height <= px(180f))
+        assertTrue(
+            "tombol Selengkapnya muncul",
+            composeRule.onAllNodesWithText("Selengkapnya", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithTag("chat_ai_toggle_81", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        snap("14b_ai_report_expanded")
+        val expandedText = composeRule.onNodeWithText(report, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "laporan AI terbuka penuh setelah Selengkapnya (${collapsedText.height} -> ${expandedText.height}px)",
+            expandedText.height > collapsedText.height + px(20f)
+        )
+        assertTrue(
+            "tombol Lebih sedikit muncul",
+            composeRule.onAllNodesWithText("Lebih sedikit", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        )
+        assertTrue("laporan AI di dalam bubble", expandedText.left >= b.left - px(1f) && expandedText.right <= b.right + px(1f))
         assertTrue("bubble AI masih <= 280dp", b.width <= px(280.5f))
         // Indikator AI memproses ada.
         assertTrue(
@@ -722,5 +745,82 @@ class ChatScenarioSimulationTest {
         val b = bubbleBounds(110)
         assertTrue("bubble tablet tetap <= 280dp (width=${b.width}px)", b.width <= px(280.5f))
         assertNodeInsideBubble(110, "nominal tablet", "Rp1,3jt")
+    }
+
+    // ── 18. Font 2x di layar 320dp (batas ekstrem) ────────────────────────
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `simulasi font 2x di layar 320dp`() {
+        setScene(fontScale = 2f) {
+            ChatMessageBubble(
+                message = ChatMessage(
+                    id = 120, sender = "Suami", messageText = "Bayar listrik 125.000", timestamp = ts,
+                    isFinancial = true, detectedAmount = 125_000.0,
+                    detectedCategory = "Tagihan & Utilitas",
+                    detectedType = Constants.TransactionTypes.EXPENSE, detectedBy = "AI",
+                    editedAt = ts + 30_000
+                ),
+                currentActiveSender = "Suami", delivery = DeliveryStatus.SYNCED,
+                receiptStats = ReceiptStats(delivered = 6, read = 3, totalOthers = 6),
+                onOpenTransaction = {}
+            )
+            ChatMessageBubble(
+                message = ChatMessage(
+                    id = 121, sender = "Istri",
+                    messageText = "Nota sudah kuterima", timestamp = ts + 40_000,
+                    replyToSender = "Suami", replyToText = "Bayar listrik 125.000",
+                    filePath = "/storage/Nota-Listrik.pdf", fileName = "Nota-Listrik.pdf"
+                ),
+                currentActiveSender = "Suami", showHeader = true
+            )
+        }
+        snap("18_narrow_320_font20")
+        val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        listOf(120L, 121L).forEach { id ->
+            val b = bubbleBounds(id)
+            assertTrue("bubble $id muat di 320dp font 2x", b.width <= rootWidth - px(16f) + 1f)
+        }
+        val b120 = bubbleBounds(120)
+        val badge = composeRule.onNodeWithTag("financial_badge_120").fetchSemanticsNode().boundsInRoot
+        assertTrue("badge muat di bubble font 2x", badge.left >= b120.left - px(1f) && badge.right <= b120.right + px(1f))
+        assertTrue("badge terbaca di font 2x (${badge.width}px)", badge.width >= px(80f))
+        assertNodeInsideBubble(121, "nama lampiran font 2x", "Nota-Listrik.pdf")
+    }
+
+    // ── 19. Tata letak RTL ────────────────────────────────────────────────
+
+    @Test
+    fun `simulasi tata letak RTL`() {
+        setScene(rtl = true) {
+            DateSeparator("Hari ini")
+            ChatMessageBubble(
+                message = ChatMessage(
+                    id = 130, sender = "Istri", messageText = "Beli bensin 20.000", timestamp = ts,
+                    isFinancial = true, detectedAmount = 20_000.0,
+                    detectedCategory = "Transportasi",
+                    detectedType = Constants.TransactionTypes.EXPENSE, detectedBy = "HEURISTIK"
+                ),
+                currentActiveSender = "Suami", showHeader = true,
+                onOpenTransaction = {}
+            )
+            ChatMessageBubble(
+                message = ChatMessage(
+                    id = 131, sender = "Suami", messageText = "Oke, nanti aku ganti", timestamp = ts + 60_000,
+                    replyToSender = "Istri", replyToText = "Beli bensin 20.000",
+                    editedAt = ts + 90_000
+                ),
+                currentActiveSender = "Suami", delivery = DeliveryStatus.SYNCED,
+                receiptStats = ReceiptStats(delivered = 1, read = 1, totalOthers = 1)
+            )
+        }
+        snap("19_rtl_layout")
+        listOf(130L, 131L).forEach { id ->
+            val b = bubbleBounds(id)
+            assertTrue("bubble $id tetap <= 280dp di RTL", b.width <= px(280.5f))
+        }
+        val b130 = bubbleBounds(130)
+        val badge = composeRule.onNodeWithTag("financial_badge_130").fetchSemanticsNode().boundsInRoot
+        assertTrue("badge di dalam bubble RTL", badge.left >= b130.left - px(1f) && badge.right <= b130.right + px(1f))
     }
 }

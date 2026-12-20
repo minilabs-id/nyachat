@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-03 (r1.7.6 — updater in-app menunjuk repo rilis yang benar)
+
+- **Perbaikan update in-app:** `Constants.Links.GITHUB_OWNER_REPO` disamakan
+  dengan repo rilis aktual (`minilabs-id/nyachat`); sebelumnya masih
+  `ngodingsendiri/nyachat` sehingga cek update tidak pernah melihat rilis
+  `r1.7.5+` dan tombol unduh APK tidak muncul. Badge & tautan README ikut
+  diarahkan ke repo yang benar. Versi dinaikkan ke `r1.7.6` (versionCode 42).
+
 ## [Unreleased] - 2026-12-03 (Full Spark: workspace tanpa Cloud Functions)
 
 - **Mode Spark (gratis) — Cloud Functions tidak lagi diperlukan:**

@@ -265,7 +265,7 @@ class ConstantsTest {
     // ===== Link eksternal =====
     @Test
     fun `link kebijakan privasi dibangun dari repo`() {
-        assertTrue(Constants.Links.PRIVACY_POLICY.startsWith("https://github.com/ngodingsendiri/nyachat"))
+        assertTrue(Constants.Links.PRIVACY_POLICY.startsWith("https://github.com/minilabs-id/nyachat"))
         assertTrue(Constants.Links.PRIVACY_POLICY.endsWith("PRIVACY_POLICY.md"))
     }
 

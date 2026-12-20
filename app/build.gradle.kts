@@ -15,7 +15,7 @@ plugins {
 // tidak tersedia (gradle.properties dihapus/rusak) dan harus SELALU sinkron dengan
 // nilai aktual di gradle.properties — kalau tidak, build diam-diam memakai versi
 // usang. Workflow .github/workflows/build-apk.yml membaca fallback ini via regex.
-private val appVersion: String = project.findProperty("appVersion") as String? ?: "r1.7.5"
+private val appVersion: String = project.findProperty("appVersion") as String? ?: "r1.7.6"
 private val appVersionCode: Int = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 40
 
 // H4/M10 (audit 2026-11-19): sidik jari SHA-256 sertifikat debug.keystore yang

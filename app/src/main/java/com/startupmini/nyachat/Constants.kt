@@ -60,7 +60,9 @@ object Constants {
          *  update checker (API GitHub) & kebijakan privasi. Sebelumnya
          *  GitHubUpdateChecker menduplikasi literal ini (audit remote/ 2026-08-13)
          *  — rename repo tidak merambat ke API update → 404 diam-diam. */
-        const val GITHUB_OWNER_REPO = "ngodingsendiri/nyachat"
+        // r1.7.6: samakan dengan repo rilis aktual (origin) agar updater in-app
+        // menemukan GitHub Release r1.7.6+; sebelumnya menunjuk repo lama.
+        const val GITHUB_OWNER_REPO = "minilabs-id/nyachat"
         /** Repo publik aplikasi (update & kebijakan). */
         const val REPO = "https://github.com/$GITHUB_OWNER_REPO"
         /** Kebijakan privasi — dibuka dari Pengaturan → Tentang. */

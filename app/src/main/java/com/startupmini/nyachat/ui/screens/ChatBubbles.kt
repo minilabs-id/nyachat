@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -762,6 +763,14 @@ private fun AttachedFileCard(
     val semantic = LocalSemanticColors.current
     val fallbackLabel = stringResource(R.string.chat_pdf_attached)
     val fileName = message.fileName ?: fallbackLabel
+    // r1.7.7 (temuan simulasi lampiran A/B/C): jenis file dikenali dari ekstensi
+    // nama asli (fallback path) — PDF tetap ikon PDF, XLSX/DOCX/JPG memakai
+    // ikon dokumen generik + label ekstensi di ujung kanan supaya jenis file
+    // tetap terlihat walau nama panjang ter-ellipsis.
+    val sourceName = message.fileName ?: message.filePath.orEmpty()
+    val extension = sourceName.substringAfterLast('.', "").trim().uppercase(Locale.ROOT).take(4)
+    val isPdf = extension == "PDF"
+    val iconTint = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer else semantic.expense
     Surface(
         shape = RoundedCornerShape(8.dp),
         // A-H1: latar & ikon memakai onPrimaryContainer (kontras aman) di kedua mode.
@@ -776,9 +785,9 @@ private fun AttachedFileCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Rounded.PictureAsPdf,
+                imageVector = if (isPdf) Icons.Rounded.PictureAsPdf else Icons.Rounded.Description,
                 contentDescription = null,
-                tint = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer else semantic.expense,
+                tint = iconTint,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -788,8 +797,19 @@ private fun AttachedFileCard(
                 fontWeight = FontWeight.SemiBold,
                 color = textColor,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            if (extension.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = extension,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = iconTint,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -970,10 +990,18 @@ private fun ChatMediaBubbleContent(
     val mediaW = w * fitScale
     val mediaH = h * fitScale
 
-    // A-H2: kunci lebar kolom ke lebar foto. Caption/footer fillMaxWidth di
-    // dalamnya mengikuti foto — bukan memaksa bubble 280dp dan meninggalkan
-    // strip kosong di samping foto potret.
-    Column(modifier = Modifier.width(mediaW.dp)) {
+    val hasCaption = message.messageText.isNotBlank()
+    val hasBadge = message.isFinancial && message.detectedAmount != null
+    val hasFile = message.filePath != null
+    val hasFooter = hasCaption || hasBadge || isProcessing || hasFile
+    // r1.7.7 (temuan simulasi): foto KECIL (mis. 80×110dp) yang punya caption/
+    // badge tidak boleh menyusutkan kolom sampai badge nominal tergencet.
+    // Kolom diberi lebar minimum 240dp saat ada footer; foto tetap pada ukuran
+    // aslinya dan ditengahkan, jadi tidak ada peregangan gambar.
+    val columnW = if (hasFooter) maxOf(mediaW, 240f).coerceAtMost(270f) else mediaW
+
+    // A-H2: kunci lebar kolom ke lebar foto (atau minimum 240dp bila ber-footer).
+    Column(modifier = Modifier.width(columnW.dp)) {
         // Kutipan balasan ringkas — komponen sama dengan bubble teks (garis
         // aksen kiri, 1 baris cuplikan).
         message.replyToText?.takeIf { it.isNotBlank() }?.let { quoted ->
@@ -986,17 +1014,12 @@ private fun ChatMediaBubbleContent(
             )
         }
 
-        // Gambar — EDGE-TO-EDGE di dalam kolom selebar mediaW (A-H2/A-M2):
-        // Image memakai width(mediaW.dp).height(mediaH.dp) + contentScale=Fit,
-        // sehingga foto mengisi bubble tanpa letterbox maupun strip kosong.
-        val hasCaption = message.messageText.isNotBlank()
-        val hasBadge = message.isFinancial && message.detectedAmount != null
-        val hasFile = message.filePath != null
-        // r1.7.7: media murni (tanpa caption/badge/proses/lampiran) menampilkan
-        // waktu overlay di pojok kanan-bawah untuk SEMUA pengirim — catatan
-        // waktu selalu ada, tidak bergantung pada jenis pesan.
-        val overlayTime = !hasCaption && !hasBadge && !isProcessing && !hasFile
-        Box {
+        // Gambar — di dalam kolom; bila kolom lebih lebar dari foto (foto kecil
+        // ber-footer), foto ditengahkan supaya tidak menyisakan strip asimetris.
+        // r1.7.7: media murni (tanpa footer) menampilkan waktu overlay di pojok
+        // kanan-bawah untuk SEMUA pengirim.
+        val overlayTime = !hasFooter
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Image(
                 bitmap = imageBitmap.asImageBitmap(),
                 contentDescription = stringResource(R.string.chat_image_desc),
@@ -1035,7 +1058,7 @@ private fun ChatMediaBubbleContent(
         // Footer media: caption (mengalir alami, tanpa potong paksa) + SATU
         // BARIS [badge][status][waktu] di kanan-bawah. Waktu tampil untuk
         // pengirim mana pun.
-        if (hasCaption || hasBadge || isProcessing || hasFile) {
+        if (hasFooter) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
                 if (hasCaption) {
                     Text(

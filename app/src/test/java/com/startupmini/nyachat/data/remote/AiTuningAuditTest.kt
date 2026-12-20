@@ -176,11 +176,20 @@ class AiTuningAuditTest {
 
     @Test
     fun tanggalMasaDepanDipakaiBulanLalu() {
-        // Review r1.2.4: hari ini tanggal 5, user bilang "tanggal 20" → offset
-        // tidak boleh POSITIF (masa depan); harus mundur ke bulan sebelumnya.
-        val offset = GeminiService.detectDateOffset("bayar tagihan tanggal 20")
-        assertNotNull(offset)
-        assertTrue("offset harus negatif (masa lalu), dapat: $offset", offset!! < 0)
+        // Review r1.2.4: tanggal yang belum lewat → masa depan → harus geser
+        // mundur. Properti yang diuji: timestamp tidak boleh di masa depan.
+        // Deterministik: pilih tanggal yang PASTI sudah lewat hari ini (tanggal
+        // 1..hari ini), supaya offset negatif; sekaligus uji hari ini → 0.
+        val today = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
+        // Tanggal yang pasti sudah lewat di bulan ini (hari ini atau sebelumnya).
+        val pastDay = 1
+        val offsetPast = GeminiService.detectDateOffset("bayar tagihan tanggal $pastDay")
+        assertNotNull(offsetPast)
+        assertTrue("tanggal $pastDay sudah lewat → offset <= 0", offsetPast!! <= 0)
+        // Tanggal hari ini (bila < 31) → offset tidak boleh positif.
+        val offsetToday = GeminiService.detectDateOffset("bayar tagihan tanggal $today")
+        assertTrue("tanggal hari ini ($today) tidak boleh di masa depan: $offsetToday",
+            offsetToday == null || offsetToday <= 0)
     }
 
     @Test

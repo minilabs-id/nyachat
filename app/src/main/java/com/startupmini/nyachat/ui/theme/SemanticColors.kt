@@ -46,8 +46,10 @@ data class SemanticColors(
     val wife: Color,
     /** Identitas anggota "suami"/laki-laki (= biru brand). */
     val husband: Color,
-    /** Palet 7 warna kategori chart, sudah mode-aware. */
+    /** Palet 6 warna kategori (5 hue mengalir + netral), tinta AA. */
     val categoryPalette: List<Color>,
+    /** Isi pita proporsi (lebih lembut dari tinta), pasangan [categoryPalette]. */
+    val categoryFillPalette: List<Color>,
 
     // ── Token UX Round-2 (C6): semua warna bermakna di bawah ini mode-aware ──
     /** Centang "pesan dibaca" (kontras AA di atas bubble terang & gelap). */
@@ -101,6 +103,7 @@ val LightSemanticColors = SemanticColors(
     wife = WifePink,
     husband = HusbandBlue,
     categoryPalette = CategoryColorsLight,
+    categoryFillPalette = CategoryFillsLight,
     receiptRead = Color(0xFF237A52),
     receiptPending = Color(0xFF6F7F78),
     // Gradien pelangi yang sama dipakai light & dark: kontras ikon centang putih
@@ -138,6 +141,7 @@ val DarkSemanticColors = SemanticColors(
     wife = WifePinkDark,
     husband = HusbandBlueDark,
     categoryPalette = CategoryColorsDark,
+    categoryFillPalette = CategoryFillsDark,
     receiptRead = Color(0xFF8FD8B4),
     receiptPending = Color(0xFFB9C6BF),
     rainbowSegment = listOf(

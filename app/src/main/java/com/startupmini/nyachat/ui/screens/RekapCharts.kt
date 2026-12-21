@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,35 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Fastfood
-import androidx.compose.material.icons.rounded.HomeWork
-import androidx.compose.material.icons.rounded.MedicalServices
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.CardGiftcard
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CurrencyExchange
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.VolunteerActivism
-import androidx.compose.material.icons.rounded.Wallet
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -62,6 +38,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -72,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +60,28 @@ import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.R
 import com.startupmini.nyachat.data.analytics.MonthlyTrendPoint
 import com.startupmini.nyachat.data.remote.SyncStatus
+import com.startupmini.nyachat.ui.icons.BsArrowDown
+import com.startupmini.nyachat.ui.icons.BsArrowRepeat
+import com.startupmini.nyachat.ui.icons.BsArrowUp
+import com.startupmini.nyachat.ui.icons.BsAward
+import com.startupmini.nyachat.ui.icons.BsBalloon
+import com.startupmini.nyachat.ui.icons.BsBasket
+import com.startupmini.nyachat.ui.icons.BsBook
+import com.startupmini.nyachat.ui.icons.BsCarFront
+import com.startupmini.nyachat.ui.icons.BsCashStack
+import com.startupmini.nyachat.ui.icons.BsChevronRight
+import com.startupmini.nyachat.ui.icons.BsController
+import com.startupmini.nyachat.ui.icons.BsCreditCard
+import com.startupmini.nyachat.ui.icons.BsCupHot
+import com.startupmini.nyachat.ui.icons.BsGift
+import com.startupmini.nyachat.ui.icons.BsGraphUpArrow
+import com.startupmini.nyachat.ui.icons.BsHeart
+import com.startupmini.nyachat.ui.icons.BsHeartPulse
+import com.startupmini.nyachat.ui.icons.BsPlug
+import com.startupmini.nyachat.ui.icons.BsShieldCheck
+import com.startupmini.nyachat.ui.icons.BsShop
+import com.startupmini.nyachat.ui.icons.BsThreeDots
+import com.startupmini.nyachat.ui.icons.BsWallet2
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import com.startupmini.nyachat.ui.theme.Motion
 import com.startupmini.nyachat.ui.util.formatClockTime
@@ -144,10 +147,10 @@ fun BalanceBannerCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Rounded.Wallet,
+                        imageVector = BsWallet2,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -211,10 +214,10 @@ fun BalanceBannerCard(
                         if (onBalanceClick != null) {
                             Spacer(modifier = Modifier.width(2.dp))
                             Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
+                                imageVector = BsChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -242,10 +245,10 @@ fun BalanceBannerCard(
                         // L3: arah mengikuti semantik tren — pemasukan naik (↑),
                         // pengeluaran turun (↓) — + deskripsi untuk TalkBack.
                         Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
+                            imageVector = BsArrowUp,
                             contentDescription = stringResource(R.string.income_label),
                             tint = semantic.income,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
@@ -256,10 +259,10 @@ fun BalanceBannerCard(
                         if (onIncomeClick != null) {
                             Spacer(modifier = Modifier.width(2.dp))
                             Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
+                                imageVector = BsChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -304,10 +307,10 @@ fun BalanceBannerCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Rounded.ArrowDownward,
+                            imageVector = BsArrowDown,
                             contentDescription = stringResource(R.string.expense_label),
                             tint = semantic.expense,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
@@ -318,10 +321,10 @@ fun BalanceBannerCard(
                         if (onExpenseClick != null) {
                             Spacer(modifier = Modifier.width(2.dp))
                             Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
+                                imageVector = BsChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -361,25 +364,8 @@ fun BalanceBannerCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (totalIncome > 0.0) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            val ratio = (totalExpense / totalIncome).toFloat().coerceIn(0f, 1f)
-                            if (ratio > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(ratio)
-                                        .height(8.dp)
-                                        .background(semantic.expense)
-                                )
-                            }
-                        }
-                    }
+                    // Evaluasi Rekap: bar rasio dihapus — teks rasio sudah
+                    // menyampaikan informasi yang sama tanpa garis tambahan.
                     Text(
                         text = when {
                             totalIncome <= 0.0 -> stringResource(R.string.rekap_ratio_no_income)
@@ -493,16 +479,12 @@ fun CategoryProgressRow(
     amount: Double,
     percentage: Float,
     accentColor: Color,
-    trendDelta: Double? = null,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
 ) {
-    val semantic = LocalSemanticColors.current
-
     val categoryIcon = getCategoryIcon(category)
     val percentText = (percentage * 100).toInt()
-    val newCategoryLabel = stringResource(R.string.rekap_trend_new)
 
     Column(
         modifier = Modifier
@@ -541,128 +523,64 @@ fun CategoryProgressRow(
                 bottom = 4.dp
             )
     ) {
+        // Evaluasi Rekap: ikon tanpa bingkai (lebih besar), nominal, persen —
+        // tanpa garis progres & tren MoM (dipangkas; tren ada di grafik 6 bulan).
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Icon(
+                imageVector = categoryIcon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = category,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                // B-M7: nama kategori panjang dipangkas dengan elipsis agar
+                // tidak menimpa nominal/persen di kanan.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accentColor.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = categoryIcon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = category,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    // B-M7: nama kategori panjang tidak boleh menimpa badge
-                    // nominal/% di kanan — dipangkas dengan elipsis.
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Jangan beri weight pada kolom nominal: Row pembungkus ini
-                // diukur wrap-content; weight di dalamnya membuatnya mengambil
-                // seluruh lebar dan menghancurkan nama kategori (temuan
-                // simulasi: nama kategori jadi 0px).
-                Column(horizontalAlignment = Alignment.End) {
-                    // M8: nominal panjang dipotong elipsis, tidak menimpa badge %.
-                    Text(
-                        text = currencyFormat.format(amount),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp)
-                    )
-                    // Tren MoM (item 4): hanya muncul saat bulan terpilih.
-                    // Pengeluaran naik = merah (buruk), turun = hijau (baik).
-                    trendDelta?.takeIf { it != 0.0 }?.let { delta ->
-                        val rising = delta > 0
-                        val trendTint = if (rising) semantic.expense else semantic.income
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (rising) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                                contentDescription = null,
-                                tint = trendTint,
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Text(
-                                text = trendPercentLabel(delta, amount, newCategoryLabel),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = trendTint
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    color = accentColor.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "$percentText%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accentColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = currencyFormat.format(amount),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 130.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "$percentText%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.widthIn(min = 38.dp)
+            )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        LinearProgressIndicator(
-            progress = { percentage },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = accentColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
     }
 }
 
-/** Persentase perubahan vs bulan sebelumnya; [newLabel] bila bulan lalu tidak ada pengeluaran kategori ini. */
-private fun trendPercentLabel(delta: Double, amount: Double, newLabel: String): String {
-    val prev = amount - delta
-    if (prev <= 0) return newLabel
-    val pct = (delta / prev * 100).toInt()
-    return if (delta > 0) "+$pct%" else "$pct%"
-}
-
-/** M2/L11: label agregat untuk potongan di luar Top-7 / porsi sangat kecil. */
+/** M2/L11: label agregat untuk potongan di luar Top-5 / porsi sangat kecil. */
 private const val LAINNYA_LABEL = "Lainnya"
-private const val MAX_CATEGORY_SLICES = 7
+private const val MAX_CATEGORY_SLICES = 5
 private const val MIN_SLICE_SHARE = 0.5f / 360f
 
 /**
- * Batasi pita proporsi & baris ke maksimal [MAX_CATEGORY_SLICES] potongan.
- * Kategori di luar Top-7 DAN porsi yang terlalu kecil (<0.5% total) dilipat
- * menjadi satu "Lainnya" supaya warna tidak berulang (palette 7 warna) dan
- * tidak ada entri tanpa segmen (L11).
+ * Batasi pita proporsi & baris ke maksimal [MAX_CATEGORY_SLICES] potongan
+ * (5, sesuai 5 hue kromatik palet Rekap v4). Kategori di luar Top-5 DAN porsi
+ * yang terlalu kecil (<0.5% total) dilipat menjadi satu "Lainnya" (warna
+ * netral) supaya warna tidak berulang dan tidak ada entri tanpa segmen (L11).
  */
 private fun breakdownSlices(
     all: List<Pair<String, Double>>,
@@ -685,14 +603,13 @@ private fun breakdownSlices(
 }
 
 /** Bagian breakdown kategori (analitik visual Rekap): pita proporsi + baris
- *  progres per kategori dengan tren MoM. Diekstrak dari RekapScreen (TASK-1.2.1)
+ *  ikon–nominal–persen per kategori. Diekstrak dari RekapScreen (TASK-1.2.1)
  *  — aksi filter kategori di-hoist ke layar via [onCategoryClick]. */
 @Composable
 internal fun RekapCategoryBreakdown(
     categoryTotals: List<Pair<String, Double>>,
     totalExpense: Double,
     colors: List<Color>,
-    trendByCategory: Map<String, Double>?,
     selectedCategory: String?,
     onCategoryClick: (String) -> Unit,
     currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
@@ -701,6 +618,8 @@ internal fun RekapCategoryBreakdown(
     val slices = remember(categoryTotals, totalExpense) {
         breakdownSlices(categoryTotals, totalExpense)
     }
+    // Pita memakai warna isi yang lebih lembut; baris memakai tinta AA.
+    val fillColors = LocalSemanticColors.current.categoryFillPalette
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -714,15 +633,8 @@ internal fun RekapCategoryBreakdown(
             )
         }
 
-        // r1.9 (explicit affordance): beri tahu bahwa baris kategori bisa di-tap
-        // untuk memfilter riwayat — sebelumnya tersembunyi.
-        Text(
-            text = stringResource(R.string.rekap_chart_filter_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-
+        // Evaluasi Rekap: teks petunjuk "ketuk kategori…" dihapus (redundan
+        // dengan baris yang memang bisa diketuk + label TalkBack onClickLabel).
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(Constants.Ui.CORNER_L.dp),
@@ -741,11 +653,11 @@ internal fun RekapCategoryBreakdown(
                 CategoryShareStrip(
                     slices = slices,
                     totalExpense = totalExpense,
-                    colors = colors,
+                    colors = fillColors,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 slices.forEachIndexed { index, (category, amount) ->
                     val isOther = category == LAINNYA_LABEL
@@ -758,13 +670,12 @@ internal fun RekapCategoryBreakdown(
                         percentage = percentage,
                         accentColor = accentColor,
                         // "Lainnya" bukan kategori nyata → tidak bisa di-filter.
-                        trendDelta = if (isOther) null else trendByCategory?.let { amount - (it[category] ?: 0.0) },
                         selected = !isOther && selectedCategory == category,
                         onClick = if (isOther) null else ({ onCategoryClick(category) }),
                         currencyFormat = currencyFormat
                     )
                     if (index < slices.lastIndex) {
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                     }
                 }
             }
@@ -813,15 +724,16 @@ private fun CategoryShareStrip(
 
 /**
  * FASE 3.3 — kartu grafik tren multi-bulan (pemasukan vs pengeluaran per bulan).
- * Bar horizontal proporsional terhadap nilai maksimum dalam jendela; stabil
- * untuk mode terang/gelap karena memakai token warna semantik.
+ * Evaluasi Rekap: grafik 2 garis (line chart) menggantikan baris bar — sumbu X
+ * 6 bulan, titik data bisa diketuk lewat label bulan di bawahnya. Stabil untuk
+ * mode terang/gelap karena memakai token warna semantik.
  */
 @Composable
 fun MultiMonthTrendCard(
     points: List<MonthlyTrendPoint>,
     currencyFormat: NumberFormat,
     modifier: Modifier = Modifier,
-    // Evaluasi Rekap: tiap baris bulan bisa diketuk untuk melihat detail bulan itu.
+    // Evaluasi Rekap: label bulan di bawah grafik bisa diketuk untuk detail bulan itu.
     onMonthClick: ((MonthlyTrendPoint) -> Unit)? = null
 ) {
     if (points.isEmpty()) return
@@ -845,14 +757,14 @@ fun MultiMonthTrendCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Rounded.TrendingUp,
+                    imageVector = BsGraphUpArrow,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -862,139 +774,153 @@ fun MultiMonthTrendCard(
                     fontWeight = FontWeight.Medium
                 )
             }
-            if (onMonthClick != null) {
-                Text(
-                    text = stringResource(R.string.rekap_trend_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            points.forEach { point ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .testTag("trend_month_${point.year}_${point.month}")
-                        .then(
-                            if (onMonthClick != null) Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button, onClickLabel = openDetailLabel) {
-                                    onMonthClick(point)
-                                }
-                            else Modifier
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = point.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(48.dp)
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth((point.income / maxValue).toFloat().coerceIn(0f, 1f))
-                                    .height(6.dp)
-                                    .background(semantic.income)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth((point.expense / maxValue).toFloat().coerceIn(0f, 1f))
-                                    .height(6.dp)
-                                    .background(semantic.expense)
-                            )
-                        }
-                    }
-                    Text(
-                        text = currencyFormat.format(point.net),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when {
-                            point.net > 0 -> semantic.income
-                            point.net < 0 -> semantic.expense
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.widthIn(min = 72.dp, max = 110.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+
+            val incomeLabel = stringResource(R.string.rekap_trend_income)
+            val expenseLabel = stringResource(R.string.rekap_trend_expense)
+            // Legenda 2 garis (pemasukan & pengeluaran).
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(semantic.income)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.rekap_trend_income),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                TrendLegendDot(semantic.income, incomeLabel)
+                TrendLegendDot(semantic.expense, expenseLabel)
+            }
+
+            // Evaluasi Rekap: grafik 2 garis (line chart) — bukan baris bar.
+            val surfaceColor = MaterialTheme.colorScheme.surface
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+            val chartDesc = points.joinToString("; ") { p ->
+                "${p.label}: $incomeLabel ${currencyFormat.format(p.income)}, " +
+                    "$expenseLabel ${currencyFormat.format(p.expense)}"
+            }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .testTag("trend_line_chart")
+                    .semantics { contentDescription = chartDesc }
+            ) {
+                val n = points.size
+                val dotRadius = 3.dp.toPx()
+                val ringRadius = 5.dp.toPx()
+                val topInset = 8.dp.toPx()
+                val bottomInset = 4.dp.toPx()
+                val startX = if (n > 1) ringRadius else size.width / 2f
+                val endX = if (n > 1) size.width - ringRadius else size.width / 2f
+                val stepX = if (n > 1) (endX - startX) / (n - 1) else 0f
+                val plotTop = topInset
+                val plotBottom = size.height - bottomInset
+                val maxV = maxValue.toFloat()
+
+                fun xAt(i: Int) = startX + stepX * i
+                fun yAt(v: Double) =
+                    plotBottom - (v.toFloat() / maxV).coerceIn(0f, 1f) * (plotBottom - plotTop)
+
+                // Satu garis dasar tipis — tanpa grid berlebihan.
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, plotBottom),
+                    end = Offset(size.width, plotBottom),
+                    strokeWidth = 1.dp.toPx()
+                )
+                val incomePath = Path().apply {
+                    points.forEachIndexed { i, p ->
+                        if (i == 0) moveTo(xAt(i), yAt(p.income)) else lineTo(xAt(i), yAt(p.income))
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val expensePath = Path().apply {
+                    points.forEachIndexed { i, p ->
+                        if (i == 0) moveTo(xAt(i), yAt(p.expense)) else lineTo(xAt(i), yAt(p.expense))
+                    }
+                }
+                val stroke = Stroke(
+                    width = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+                drawPath(expensePath, color = semantic.expense, style = stroke)
+                drawPath(incomePath, color = semantic.income, style = stroke)
+                // Titik data: cincin surface dulu agar tetap terbaca saat garis berpotongan.
+                points.forEachIndexed { i, p ->
+                    val center = Offset(xAt(i), yAt(p.income))
+                    drawCircle(color = surfaceColor, radius = ringRadius, center = center)
+                    drawCircle(color = semantic.income, radius = dotRadius, center = center)
+                }
+                points.forEachIndexed { i, p ->
+                    val center = Offset(xAt(i), yAt(p.expense))
+                    drawCircle(color = surfaceColor, radius = ringRadius, center = center)
+                    drawCircle(color = semantic.expense, radius = dotRadius, center = center)
+                }
+            }
+
+            // Label bulan di bawah grafik — sekaligus area ketuk detail bulan.
+            Row(modifier = Modifier.fillMaxWidth()) {
+                points.forEach { point ->
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(semantic.expense)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.rekap_trend_expense),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .testTag("trend_month_${point.year}_${point.month}")
+                            .then(
+                                if (onMonthClick != null) Modifier
+                                    .clickable(role = Role.Button, onClickLabel = openDetailLabel) {
+                                        onMonthClick(point)
+                                    }
+                                else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = point.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun TrendLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** Ikon kategori memakai Bootstrap Icons (tanpa bingkai; dipakai di Rekap &
+ *  dropdown tambah transaksi). */
 fun getCategoryIcon(category: String): ImageVector {
     return when (category) {
-        Constants.Categories.GROCERIES -> Icons.Rounded.ShoppingCart
-        Constants.Categories.FOOD -> Icons.Rounded.Fastfood
-        Constants.Categories.UTILITIES -> Icons.Rounded.HomeWork
-        Constants.Categories.KIDS -> Icons.Rounded.ShoppingBag
-        Constants.Categories.TRANSPORT -> Icons.Rounded.DirectionsCar
-        Constants.Categories.HEALTH -> Icons.Rounded.MedicalServices
-        Constants.Categories.ENTERTAINMENT -> Icons.Rounded.SportsEsports
-        // r1.2.2: ikon kategori pengeluaran baru.
-        Constants.Categories.DEBT -> Icons.Rounded.AccountBalanceWallet
-        Constants.Categories.EDUCATION -> Icons.Rounded.School
-        Constants.Categories.SOCIAL -> Icons.Rounded.VolunteerActivism
-        Constants.Categories.INSURANCE -> Icons.Rounded.Security
-        // r1.2.2: ikon kategori pemasukan baru.
-        Constants.Categories.SALARY -> Icons.Rounded.Payments
-        Constants.Categories.BONUS -> Icons.Rounded.CardGiftcard
-        Constants.Categories.BUSINESS -> Icons.Rounded.Storefront
-        Constants.Categories.INVESTMENT -> Icons.Rounded.TrendingUp
-        Constants.Categories.GIFT -> Icons.Rounded.EmojiEvents
-        Constants.Categories.CASHBACK -> Icons.Rounded.CurrencyExchange
-        else -> Icons.Rounded.MoreHoriz
+        Constants.Categories.GROCERIES -> BsBasket
+        Constants.Categories.FOOD -> BsCupHot
+        Constants.Categories.UTILITIES -> BsPlug
+        Constants.Categories.KIDS -> BsBalloon
+        Constants.Categories.TRANSPORT -> BsCarFront
+        Constants.Categories.HEALTH -> BsHeartPulse
+        Constants.Categories.ENTERTAINMENT -> BsController
+        Constants.Categories.DEBT -> BsCreditCard
+        Constants.Categories.EDUCATION -> BsBook
+        Constants.Categories.SOCIAL -> BsHeart
+        Constants.Categories.INSURANCE -> BsShieldCheck
+        Constants.Categories.SALARY -> BsCashStack
+        Constants.Categories.BONUS -> BsAward
+        Constants.Categories.BUSINESS -> BsShop
+        Constants.Categories.INVESTMENT -> BsGraphUpArrow
+        Constants.Categories.GIFT -> BsGift
+        Constants.Categories.CASHBACK -> BsArrowRepeat
+        else -> BsThreeDots
     }
 }

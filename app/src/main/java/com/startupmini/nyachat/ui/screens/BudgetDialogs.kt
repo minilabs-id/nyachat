@@ -17,10 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,6 +49,9 @@ import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.R
 import com.startupmini.nyachat.data.analytics.BudgetLevel
 import com.startupmini.nyachat.data.analytics.BudgetProgress
+import com.startupmini.nyachat.ui.icons.BsChevronDown
+import com.startupmini.nyachat.ui.icons.BsChevronRight
+import com.startupmini.nyachat.ui.icons.BsPiggyBank
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import java.text.NumberFormat
 
@@ -121,10 +120,10 @@ fun BudgetStatusStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Savings,
+                    imageVector = BsPiggyBank,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
                 Text(
                     text = title,
@@ -148,10 +147,10 @@ fun BudgetStatusStrip(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
+                    imageVector = BsChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             LinearProgressIndicator(
@@ -205,39 +204,17 @@ fun BudgetSectionCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Savings,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.budget_section_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                if (progressList.isEmpty()) {
-                    TextButton(onClick = onAddBudget) {
-                        Text(stringResource(R.string.budget_action_add))
-                    }
-                }
-            }
-
+            // Evaluasi Rekap: header judul/ikon di dalam kartu DIHAPUS — judul
+            // sudah dibawa CollapsibleSectionHeader di atasnya (tidak dobel).
             if (progressList.isEmpty()) {
                 Text(
                     text = stringResource(R.string.budget_empty_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                TextButton(onClick = onAddBudget) {
+                    Text(stringResource(R.string.budget_action_add))
+                }
             } else {
                 progressList.forEach { p ->
                     val barColor = when (p.level) {
@@ -297,35 +274,18 @@ fun BudgetSectionCard(
                                     .background(barColor)
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.budget_spent_of_limit,
-                                    currencyFormat.format(p.spentAmount),
-                                    currencyFormat.format(p.limitAmount)
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (p.level == BudgetLevel.EXCEEDED) {
-                                Text(
-                                    text = stringResource(R.string.budget_status_exceeded),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantic.expense,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            } else if (p.level == BudgetLevel.WARNING) {
-                                Text(
-                                    text = stringResource(R.string.budget_status_warning),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantic.warning,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                        // Evaluasi Rekap: label status ("Melebihi anggaran"/
+                        // "Mendekati batas") dihapus — persen di kanan atas sudah
+                        // menyatakan "terlampaui/terpakai" dengan warna yang sama.
+                        Text(
+                            text = stringResource(
+                                R.string.budget_spent_of_limit,
+                                currencyFormat.format(p.spentAmount),
+                                currencyFormat.format(p.limitAmount)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -396,8 +356,9 @@ fun BudgetEditDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Icon(
-                                imageVector = Icons.Rounded.ArrowDropDown,
-                                contentDescription = null
+                                imageVector = BsChevronDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         DropdownMenu(

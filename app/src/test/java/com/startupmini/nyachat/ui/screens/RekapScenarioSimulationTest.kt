@@ -487,10 +487,10 @@ class RekapScenarioSimulationTest {
         assertEquals(1, cleared)
     }
 
-    // ── 8. Breakdown kategori normal (donut + baris + tren) ────────────────
+    // ── 8. Breakdown kategori (pita proporsi + ikon/nominal/persen) ─────────
 
     @Test
-    fun `simulasi breakdown kategori dengan tren bulanan`() {
+    fun `simulasi breakdown kategori ikon nominal persen`() {
         var clicked: String? = null
         val totals = listOf(
             Constants.Categories.ENTERTAINMENT to 1_100_000.0,
@@ -504,10 +504,6 @@ class RekapScenarioSimulationTest {
                 categoryTotals = totals,
                 totalExpense = 4_100_000.0,
                 colors = com.startupmini.nyachat.ui.theme.LocalSemanticColors.current.categoryPalette,
-                trendByCategory = mapOf(
-                    Constants.Categories.GROCERIES to 1_100_000.0,
-                    Constants.Categories.UTILITIES to 1_100_000.0
-                ),
                 selectedCategory = Constants.Categories.GROCERIES,
                 onCategoryClick = { clicked = it }
             )
@@ -546,7 +542,6 @@ class RekapScenarioSimulationTest {
                 categoryTotals = totals,
                 totalExpense = totals.sumOf { it.second },
                 colors = com.startupmini.nyachat.ui.theme.LocalSemanticColors.current.categoryPalette,
-                trendByCategory = null,
                 selectedCategory = null,
                 onCategoryClick = {}
             )
@@ -560,14 +555,15 @@ class RekapScenarioSimulationTest {
             "kategori kecil dilipat jadi Lainnya",
             composeRule.onAllNodesWithText("Lainnya", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         )
-        val expectedRows = amounts.take(7) + "Lainnya"
+        // Palet Rekap v4 = 5 hue kromatik + netral → Top-5 + Lainnya.
+        val expectedRows = amounts.take(5) + "Lainnya"
         expectedRows.forEach { cat ->
             val row = bounds("category_row_$cat")
             assertInsideRoot("category_row_$cat", row)
         }
         assertTrue(
-            "baris kategori kedelapan dilipat (tidak ada baris Pendidikan)",
-            composeRule.onAllNodesWithTag("category_row_${amounts[7]}", useUnmergedTree = true)
+            "baris kategori keenam dilipat (tidak ada baris ${amounts[5]})",
+            composeRule.onAllNodesWithTag("category_row_${amounts[5]}", useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty()
         )
     }
@@ -584,17 +580,27 @@ class RekapScenarioSimulationTest {
             MonthlyTrendPoint(2025, 2, 8_000_000.0, 3_200_000.0),
             MonthlyTrendPoint(2025, 3, 9_000_000.0, 4_250_000.0)
         )
-        setScene { MultiMonthTrendCard(points = points, currencyFormat = fmt) }
+        var clickedPoint: MonthlyTrendPoint? = null
+        setScene {
+            MultiMonthTrendCard(
+                points = points,
+                currencyFormat = fmt,
+                onMonthClick = { clickedPoint = it }
+            )
+        }
         snap("10_trend_months")
         val card = bounds("multi_month_trend_card")
         assertInsideRoot("trend_card", card)
+        // Evaluasi Rekap: grafik 2 garis (bukan baris bar) ada di dalam kartu.
+        val chart = bounds("trend_line_chart")
+        assertInsideRoot("trend_chart", chart)
+        assertTrue("grafik garis cukup tinggi (${chart.height}px)", chart.height >= px(100f))
         points.forEach { p ->
             val label = boundsOfText(p.label)
             assertInsideRoot("trend_label_${p.label}", label)
-            val net = boundsOfText(fmt.format(p.net))
-            assertInsideRoot("trend_net_${p.label}", net)
-            assertTrue("label bulan di kiri nominal", label.right <= net.left + px(1f))
         }
+        composeRule.onNodeWithTag("trend_month_${points[2].year}_${points[2].month}").performClick()
+        assertEquals(points[2], clickedPoint)
         println("REKAP_METRIC trend_h=${card.height / composeRule.density.density}")
     }
 
@@ -738,13 +744,19 @@ class RekapScenarioSimulationTest {
         composeRule.onNodeWithText(Constants.Categories.FOOD, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Uang jajan mingguan anak dengan nama panjang sekali", useUnmergedTree = true)
             .assertIsDisplayed()
+        // Evaluasi Rekap: label status dihapus — persen "terlampaui/terpakai"
+        // sudah membawa status yang sama dengan warna bar.
         assertTrue(
-            composeRule.onAllNodesWithText(str(R.string.budget_status_exceeded), useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(
+                ctx.getString(R.string.budget_percent_exceeded, 106),
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().isNotEmpty()
         )
         assertTrue(
-            composeRule.onAllNodesWithText(str(R.string.budget_status_warning), useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(
+                ctx.getString(R.string.budget_percent_used, 83),
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().isNotEmpty()
         )
         assertTrue(
             composeRule.onAllNodesWithText(str(R.string.recurring_status_inactive), useUnmergedTree = true)
@@ -866,6 +878,10 @@ class RekapScenarioSimulationTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(str(R.string.rekap_recurring_section_title), useUnmergedTree = true)
             .performClick()
+        composeRule.waitForIdle()
+        // Kartu ter-expand ke bawah header; gulir agar seluruh kartu terlihat.
+        composeRule.onNodeWithTag("rekap_list")
+            .performScrollToNode(hasTestTag("recurring_section_card"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("recurring_section_card").assertIsDisplayed()
         snap("20_full_budget_recurring_expanded")

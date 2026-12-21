@@ -69,30 +69,44 @@ val MoneyTagMixedBgDark = listOf(
 )
 val MoneyTagMixedTextDark = Color(0xFFE8EFEA) // Putih kehijauan — kontras di atas tone dalam
 
-// Kategori chart - light mode. Evaluasi Rekap: palet dicelupkan ke tone
-// earthy-sage yang lebih kalem (tidak menyilaukan di donut/baris) namun TETAP
-// AA di atas putih DAN di atas tint 12% (semua >= 4.5:1 di tint) karena warna
-// yang sama dipakai untuk ikon, persentase, dan potongan donut.
+// Palet Rekap v4 — HANYA 5 hue kromatik + 1 netral untuk "Lainnya".
+// Hue mengalir mulus dari dingin ke hangat (langkah ~45°: 205→158→112→62→18)
+// sehingga kategori berdampingan terasa satu keluarga, saturasi sedang (0.42,
+// tidak nyolok). [CategoryColors*] = tinta (ikon/persen) yang lolos AA teks;
+// [CategoryFills*] = isi pita proporsi yang lebih lembut (grafik >= 3:1).
 val CategoryColorsLight = listOf(
-    Color(0xFF3E6B7E), // Dusty blue — hue 198° (5.82:1 / tint 4.93)
-    Color(0xFF9E4F42), // Terracotta — hue 8°, dipisah dari ochre (5.75:1 / tint 4.86)
-    Color(0xFF7F6326), // Muted ochre — hue 41° (5.65:1 / tint 4.80)
-    Color(0xFF376F52), // Sage green — hue 149° (5.90:1 / tint 5.01)
-    Color(0xFF725C99), // Muted plum — hue 262° (5.67:1 / tint 4.81)
-    Color(0xFF566E38), // Moss/olive — hue 87°, pengganti teal yang bentrok (5.70:1 / tint 4.86)
-    Color(0xFF8E4F6B), // Muted berry — hue 333°, pengganti amber yang bentrok (6.03:1 / tint 5.09)
-    Color(0xFF5C6C63)  // M2: netral sage-gray untuk "Lainnya" (5.56:1 / tint 4.72)
+    Color(0xFF3D7094), // Lagoon — hue 205° (5.35:1 putih / 4.56 tint 12%)
+    Color(0xFF31775D), // Sage — hue 158° (5.35:1 / 4.56)
+    Color(0xFF3B7831), // Olive — hue 112° (5.35:1 / 4.56)
+    Color(0xFF6C6E2D), // Honey — hue 62° (5.35:1 / 4.57)
+    Color(0xFF9A5A3F), // Clay — hue 18° (5.35:1 / 4.56)
+    Color(0xFF5B6F68)  // Netral sage untuk "Lainnya" (5.35:1 / 4.58)
 )
 
-// Kategori chart - dark mode (pastel muted, nyaman di layar gelap; semua >= 7.9:1
-// terhadap surface gelap #17211D).
+val CategoryFillsLight = listOf(
+    Color(0xFF5992BB), // Lagoon lembut (3.35:1 di putih)
+    Color(0xFF409C7A), // Sage lembut (3.35:1)
+    Color(0xFF4D9E40), // Olive lembut (3.35:1)
+    Color(0xFF8E913B), // Honey lembut (3.35:1)
+    Color(0xFFBE7C60), // Clay lembut (3.35:1)
+    Color(0xFF759389)  // Netral lembut (3.35:1)
+)
+
+// Dark mode: tinta diredam (~6.4:1 di #17211D, bukan neon) dan isi pita ~4.6:1.
 val CategoryColorsDark = listOf(
-    Color(0xFF95B8D9), // Dusty blue — hue 209° (7.97:1)
-    Color(0xFFE8A598), // Muted coral/terracotta — hue 10° (8.07:1)
-    Color(0xFFE0C27C), // Warm muted ochre — hue 42° (9.58:1)
-    Color(0xFF8FD3B0), // Soft sage green — hue 149° (9.52:1)
-    Color(0xFFC7ABE8), // Soft lavender/plum — hue 268° (8.19:1)
-    Color(0xFFBCD592), // Soft moss/olive — hue 82° (10.28:1)
-    Color(0xFFDDA3BD), // Soft berry — hue 333° (7.90:1)
-    Color(0xFFB7C5BD)  // M2: netral sage untuk "Lainnya" (9.23:1)
+    Color(0xFF78A7C8), // Lagoon — hue 205° (6.40:1)
+    Color(0xFF49B38C), // Sage — hue 158° (6.40:1)
+    Color(0xFF58B54A), // Olive — hue 112° (6.40:1)
+    Color(0xFFA3A744), // Honey — hue 62° (6.40:1)
+    Color(0xFFCA957E), // Clay — hue 18° (6.40:1)
+    Color(0xFF92A69F)  // Netral sage untuk "Lainnya" (6.40:1)
+)
+
+val CategoryFillsDark = listOf(
+    Color(0xFF518DB8), // Lagoon lembut (4.60:1)
+    Color(0xFF3D9676), // Sage lembut (4.60:1)
+    Color(0xFF4A983E), // Olive lembut (4.60:1)
+    Color(0xFF898C39), // Honey lembut (4.60:1)
+    Color(0xFFBB7659), // Clay lembut (4.60:1)
+    Color(0xFF6F8E83)  // Netral lembut (4.60:1)
 )

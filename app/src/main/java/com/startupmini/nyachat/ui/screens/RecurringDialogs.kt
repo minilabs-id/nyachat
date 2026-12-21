@@ -1,6 +1,5 @@
 package com.startupmini.nyachat.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,6 +45,8 @@ import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.R
 import com.startupmini.nyachat.data.analytics.RecurringSchedule
 import com.startupmini.nyachat.data.local.RecurringRule
+import com.startupmini.nyachat.ui.icons.BsArrowRepeat
+import com.startupmini.nyachat.ui.icons.BsChevronDown
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -96,27 +94,19 @@ fun RecurringSectionCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Evaluasi Rekap: judul/ikon kartu DIHAPUS — judul sudah ada di
+            // CollapsibleSectionHeader; sisakan aksi Tambah saja.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.End
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onAddRule) {
                     Icon(
-                        imageVector = Icons.Rounded.Repeat,
+                        imageVector = BsArrowRepeat,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.recurring_section_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                TextButton(onClick = onAddRule) {
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.recurring_action_add))
                 }
             }
@@ -475,7 +465,11 @@ private fun DropdownField(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Icon(imageVector = Icons.Rounded.ArrowDropDown, contentDescription = null)
+                Icon(
+                    imageVector = BsChevronDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { option ->

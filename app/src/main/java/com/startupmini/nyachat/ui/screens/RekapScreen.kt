@@ -27,11 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -69,6 +64,10 @@ import com.startupmini.nyachat.data.local.RecurringRule
 import com.startupmini.nyachat.data.remote.GeminiService
 import com.startupmini.nyachat.data.remote.SyncStatus
 import com.startupmini.nyachat.ui.AppSnackbar
+import com.startupmini.nyachat.ui.icons.BsChevronDown
+import com.startupmini.nyachat.ui.icons.BsChevronUp
+import com.startupmini.nyachat.ui.icons.BsPlusLg
+import com.startupmini.nyachat.ui.icons.BsXLg
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import com.startupmini.nyachat.ui.theme.Motion
 import com.startupmini.nyachat.ui.util.TransactionRow
@@ -138,12 +137,13 @@ private fun CollapsibleSectionHeader(
                 modifier = Modifier.weight(1f)
             )
             Icon(
-                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                imageVector = if (expanded) BsChevronUp else BsChevronDown,
                 contentDescription = stringResource(
                     if (expanded) R.string.rekap_section_collapse else R.string.rekap_section_expand,
                     title
                 ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -297,21 +297,6 @@ fun RekapScreen(
     // r1.9 (UX P1): ringkas Rekap — anggaran & transaksi berulang dilipat default.
     var budgetSectionExpanded by remember { mutableStateOf(false) }
     var recurringSectionExpanded by remember { mutableStateOf(false) }
-
-    // Tren MoM per kategori (item 4): selisih pengeluaran bulan terpilih vs bulan
-    // sebelumnya. null di mode "Semua" — tidak ada bulan pembanding tunggal.
-    val trendByCategory = remember(transactions, state.selectedMonth) {
-        state.selectedMonth?.let { (year, month) ->
-            val prev = if (month == 1) (year - 1) to 12 else year to (month - 1)
-            transactions
-                .filter {
-                    it.type == Constants.TransactionTypes.EXPENSE &&
-                        MonthlyAnalytics.isSameMonth(it.timestamp, prev.first, prev.second)
-                }
-                .groupBy { it.category }
-                .mapValues { entry -> entry.value.sumOf { it.amount } }
-        }
-    }
 
     // M1: pulihkan posisi scroll dari state yang di-hoist (rotasi), lalu simpan
     // balik setiap kali item teratas berubah (tab switch memakai instance yang
@@ -484,7 +469,6 @@ fun RekapScreen(
                         categoryTotals = categoryTotals,
                         totalExpense = displayExpense,
                         colors = categoryColors,
-                        trendByCategory = trendByCategory,
                         currencyFormat = currencyFormat,
                         selectedCategory = state.selectedCategory,
                         onCategoryClick = { category ->
@@ -729,7 +713,11 @@ fun RekapScreen(
                 .padding(16.dp)
                 .testTag("fab_add_transaction")
         ) {
-            Icon(imageVector = Icons.Rounded.Add, contentDescription = stringResource(R.string.rekap_fab_desc))
+            Icon(
+                imageVector = BsPlusLg,
+                contentDescription = stringResource(R.string.rekap_fab_desc),
+                modifier = Modifier.size(26.dp)
+            )
         }
 
         // Panel detail drill-down menutupi layar (in-layout agar mudah diuji &
@@ -898,9 +886,10 @@ private fun RekapDetailOverlay(
                             .testTag("rekap_detail_close")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = BsXLg,
                             contentDescription = closeLabel,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -1025,21 +1014,14 @@ private fun DetailTransactionRow(
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isIncome) semantic.incomeBg else semantic.expenseBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = getCategoryIcon(transaction.category),
-                    contentDescription = null,
-                    tint = amountColor,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
+            // Evaluasi Rekap: tanpa bingkai — ikon Bootstrap lebih besar langsung.
+            Icon(
+                imageVector = getCategoryIcon(transaction.category),
+                contentDescription = null,
+                tint = amountColor,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = transaction.description,

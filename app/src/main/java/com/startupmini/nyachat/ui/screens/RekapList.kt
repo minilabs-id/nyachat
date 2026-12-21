@@ -27,16 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -48,17 +38,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +62,14 @@ import androidx.compose.ui.unit.dp
 import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.R
 import com.startupmini.nyachat.data.local.FinancialTransaction
+import com.startupmini.nyachat.ui.icons.BsChevronLeft
+import com.startupmini.nyachat.ui.icons.BsChevronRight
+import com.startupmini.nyachat.ui.icons.BsPencil
+import com.startupmini.nyachat.ui.icons.BsReceipt
+import com.startupmini.nyachat.ui.icons.BsSearch
+import com.startupmini.nyachat.ui.icons.BsThreeDots
+import com.startupmini.nyachat.ui.icons.BsTrash
+import com.startupmini.nyachat.ui.icons.BsXLg
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import com.startupmini.nyachat.ui.theme.Motion
 import com.startupmini.nyachat.ui.util.idrCurrencyFormat
@@ -85,7 +78,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
-import kotlinx.coroutines.launch
 
 // Daftar & filter riwayat transaksi layar Rekap — diekstrak dari RekapScreen.kt
 // (TASK-1.2.2) tanpa perubahan behavior. State di-hoist ke RekapScreen.
@@ -113,7 +105,11 @@ internal fun RekapMonthNav(
                     .size(48.dp)
                     .testTag("rekap_prev_month")
             ) {
-                Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.rekap_prev_month_desc))
+                Icon(
+                    imageVector = BsChevronLeft,
+                    contentDescription = stringResource(R.string.rekap_prev_month_desc),
+                    modifier = Modifier.size(26.dp)
+                )
             }
             // Audit motion: crossfade halus saat label bulan berubah ("Semua" ⇄
             // nama bulan) — sebelumnya teks berganti instan saat angka di bawahnya
@@ -151,7 +147,11 @@ internal fun RekapMonthNav(
                     .size(48.dp)
                     .testTag("rekap_next_month")
             ) {
-                Icon(Icons.Rounded.ChevronRight, stringResource(R.string.rekap_next_month_desc))
+                Icon(
+                    imageVector = BsChevronRight,
+                    contentDescription = stringResource(R.string.rekap_next_month_desc),
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
         // B-M3: chip "Semua" dipindah ke baris sendiri. Di baris yang sama chip
@@ -351,12 +351,13 @@ internal fun RekapFilterHeader(
                     .testTag("rekap_search_toggle")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Search,
+                    imageVector = BsSearch,
                     contentDescription = stringResource(
                         if (showSearch) R.string.rekap_search_close else R.string.rekap_search_open
                     ),
                     tint = if (showSearch) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -382,9 +383,9 @@ internal fun RekapFilterHeader(
             },
             leadingIcon = {
                 Icon(
-                    Icons.Rounded.Search,
+                    BsSearch,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             },
             trailingIcon = if (searchQuery.isNotEmpty()) {
@@ -394,9 +395,9 @@ internal fun RekapFilterHeader(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.Close,
+                            BsXLg,
                             contentDescription = stringResource(R.string.rekap_search_clear),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -440,10 +441,10 @@ internal fun RekapFilterHeader(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = BsXLg,
                             contentDescription = stringResource(R.string.rekap_category_filter_clear),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -478,10 +479,10 @@ internal fun RekapEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                imageVector = BsReceipt,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(52.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
@@ -595,87 +596,17 @@ fun TransactionItemCard(
         else -> stringResource(R.string.tag_other, transaction.loggedBy)
     }
 
-    // SwipeToDismissBox: swipe kiri → Delete, swipe kanan → Edit
-    val swipeState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { dismissValue ->
-            when (dismissValue) {
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
-                    false // false = jangan auto-dismiss, konfirmasi via dialog
-                }
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onEdit()
-                    false
-                }
-                else -> false
-            }
-        },
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f }
-    )
-
-    // Reset state setelah aksi dipicu (biar item tidak menghilang)
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(swipeState.currentValue) {
-        if (swipeState.currentValue != SwipeToDismissBoxValue.Settled) {
-            scope.launch { swipeState.reset() }
-        }
-    }
-
-    SwipeToDismissBox(
-        state = swipeState,
-        modifier = modifier,
-        enableDismissFromStartToEnd = true,  // kanan → Edit
-        enableDismissFromEndToStart = true,  // kiri → Delete
-        backgroundContent = {
-            // Latar belakang yang terungkap saat swipe
-            val direction = swipeState.dismissDirection
-            val isToDelete = direction == SwipeToDismissBoxValue.EndToStart
-            val isToEdit = direction == SwipeToDismissBoxValue.StartToEnd
-            val bgColorTarget = when {
-                // B-M16: token semantik mode-aware (bukan literal merah terang
-                // yang silau di tema gelap).
-                isToDelete -> semantic.expenseBg
-                isToEdit -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                else -> Color.Transparent
-            }
-            // Audit motion: warna latar swipe di-animasi halus saat arah berubah
-            // (Edit ⇄ Hapus) — sebelumnya warna ganti instan di tengah gestur.
-            val bgColor by animateColorAsState(
-                targetValue = bgColorTarget,
-                animationSpec = Motion.fast(),
-                label = "swipeBg"
-            )
-            val icon = if (isToDelete) Icons.Rounded.Delete else Icons.Rounded.Edit
-            val iconTint = if (isToDelete) semantic.expense else MaterialTheme.colorScheme.primary
-            val align = if (isToDelete) Alignment.CenterEnd else Alignment.CenterStart
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(Constants.Ui.CORNER_L.dp))
-                    .background(bgColor),
-                contentAlignment = align
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier
-                        .padding(horizontal = 20.dp)
-                        .size(24.dp)
-                )
-            }
-        }
+    // Evaluasi Rekap: gesture swipe (Edit/Hapus) dihapus — menduplikasi menu
+    // aksi ⋮ yang lebih terjangkau (TalkBack/keyboard). Satu jalur aksi saja.
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        // Tanpa shadow — konsisten dengan prinsip chat (audit 2026-08-12).
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(Constants.Ui.CORNER_L.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("transaction_item_${transaction.id}")
     ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            // Tanpa shadow — konsisten dengan prinsip chat (audit 2026-08-12).
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            shape = RoundedCornerShape(Constants.Ui.CORNER_L.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("transaction_item_${transaction.id}")
-        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -687,22 +618,15 @@ fun TransactionItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isIncome) semantic.incomeBg else semantic.expenseBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = getCategoryIcon(transaction.category),
-                            contentDescription = null,
-                            tint = if (isIncome) semantic.income else semantic.expense,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    // Evaluasi Rekap: tanpa bingkai — ikon Bootstrap lebih besar.
+                    Icon(
+                        imageVector = getCategoryIcon(transaction.category),
+                        contentDescription = null,
+                        tint = if (isIncome) semantic.income else semantic.expense,
+                        modifier = Modifier.size(26.dp)
+                    )
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         // L10: keterangan terpotong bisa dibuka dengan tap.
@@ -771,22 +695,22 @@ fun TransactionItemCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    // ⋮ Menu aksi (audit touch/keyboard): swipe tetap ada untuk power
-                    // user, tapi Edit/Hapus juga punya tombol — keyboard (Enter) &
-                    // TalkBack bisa menjangkau tanpa gestur swipe.
+                    // ⋮ Menu aksi — satu-satunya jalur Edit/Hapus (keyboard &
+                    // TalkBack terjangkau; gestur swipe sudah dihapus).
                     var menuOpen by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
+                                imageVector = BsThreeDots,
                                 contentDescription = stringResource(R.string.rekap_more_actions),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_edit)) },
-                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                leadingIcon = { Icon(BsPencil, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
                                     onEdit()
@@ -801,7 +725,7 @@ fun TransactionItemCard(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Rounded.Delete,
+                                        BsTrash,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.error
                                     )
@@ -816,5 +740,4 @@ fun TransactionItemCard(
                 }
             }
         }
-    }
 }

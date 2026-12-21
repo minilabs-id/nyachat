@@ -44,8 +44,6 @@
     <string name="rekap_search_clear">Hapus pencarian</string>
     <string name="rekap_search_open">Cari transaksi</string>
     <string name="rekap_search_close">Tutup pencarian</string>
-    <string name="rekap_chart_filter_hint">Ketuk kategori untuk melihat detail</string>
-    <string name="rekap_trend_hint">Ketuk bulan untuk melihat detail</string>
     <string name="rekap_detail_close">Tutup detail</string>
     <string name="rekap_detail_count">%1$d transaksi</string>
     <string name="rekap_detail_empty">Tidak ada transaksi pada periode ini.</string>
@@ -62,7 +60,6 @@
     <string name="confirm_delete_message_text_with_tx">Pesan ini terhubung dengan %1$d transaksi. Hapus transaksinya juga atau simpan tetap di Rekap?</string>
     <string name="confirm_delete_message_only">Hapus pesan saja</string>
     <string name="confirm_delete_message_and_tx">Hapus pesan + transaksi</string>
-    <string name="rekap_trend_new">Baru</string>
 
     <!-- Chat: badge transaksi -->
     <string name="chat_open_transaction_desc">Buka transaksi</string>
@@ -128,7 +125,6 @@
 
     <!-- Rekap -->
     <string name="rekap_insights_title">Insight Otomatis</string>
-    <string name="rekap_insights_subtitle">Tren &amp; pola keuanganmu, dihitung langsung di perangkat</string>
     <string name="rekap_ai_action">Evaluasi</string>
     <string name="rekap_monthly_action">Bulanan</string>
     <string name="rekap_category_header">Pengeluaran per Kategori</string>
@@ -603,14 +599,11 @@
     <string name="rekap_trend_expense">Pengeluaran</string>
     <string name="rekap_trend_caption">Batang atas = pemasukan, batang bawah = pengeluaran</string>
     <!-- FASE 3.1: anggaran bulanan per kategori -->
-    <string name="budget_section_title">Anggaran Bulanan</string>
     <string name="budget_action_add">Atur Anggaran</string>
     <string name="budget_empty_hint">Belum ada anggaran. Tetapkan batas pengeluaran per kategori agar lebih terkendali.</string>
     <string name="budget_percent_used">%1$d%% terpakai</string>
     <string name="budget_percent_exceeded">%1$d%% terlampaui</string>
     <string name="budget_spent_of_limit">%1$s dari %2$s</string>
-    <string name="budget_status_exceeded">Melebihi anggaran</string>
-    <string name="budget_status_warning">Mendekati batas</string>
     <string name="budget_dialog_title_add">Tambah Anggaran</string>
     <string name="budget_dialog_title_edit">Ubah Anggaran</string>
     <string name="budget_dialog_category_label">Kategori pengeluaran</string>
@@ -621,7 +614,6 @@
     <!-- FASE 3.2: transaksi berulang -->
     <string name="type_expense">Pengeluaran</string>
     <string name="type_income">Pemasukan</string>
-    <string name="recurring_section_title">Transaksi Berulang</string>
     <string name="recurring_action_add">Tambah Aturan</string>
     <string name="recurring_empty_hint">Belum ada transaksi berulang. Atur tagihan atau pemasukan rutin agar tercatat otomatis.</string>
     <string name="recurring_cadence_monthly">Bulanan</string>

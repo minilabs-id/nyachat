@@ -57,6 +57,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -460,15 +463,33 @@ fun CategoryProgressRow(
             // B26: Role.Tab (bukan Role.Button) — ini adalah pemilih filter,
             // sejajar dengan segmented tab di header riwayat. TalkBack tetap
             // mengumumkan "Terpilih/Tidak terpilih".
+            // Evaluasi warna: tint terpilih dibuat tipis + garis aksen kiri
+            // (sebelumnya blok mint penuh yang terlalu mencolok di palet earthy).
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)
+                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
                 else Color.Transparent
+            )
+            .then(
+                if (selected) {
+                    Modifier.drawBehind {
+                        drawRect(
+                            color = accentColor,
+                            topLeft = Offset.Zero,
+                            size = Size(4.dp.toPx(), size.height)
+                        )
+                    }
+                } else Modifier
             )
             .then(
                 if (onClick != null) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 else Modifier
             )
-            .padding(vertical = 4.dp, horizontal = if (onClick != null) 6.dp else 0.dp)
+            .padding(
+                start = if (onClick != null) 10.dp else 0.dp,
+                top = 4.dp,
+                end = if (onClick != null) 6.dp else 0.dp,
+                bottom = 4.dp
+            )
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

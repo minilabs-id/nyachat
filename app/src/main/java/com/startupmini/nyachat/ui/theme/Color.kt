@@ -30,7 +30,8 @@ val AiBlueText = Color(0xFF0B57D0)  // Biru lebih gelap utk TEKS AI di atas tint
 val IncomeGreen = Color(0xFF256B45) // Muted forest green (kontras teks chip 5.57:1 di incomeBg)
 val IncomeGreenLight = Color(0xFFE1F3E9) // Soft mint
 val IncomeGreenDark = Color(0xFF8FD8B4)  // Dark: hijau sage lembut (kontras 7.1:1 di bg tag)
-val ExpenseRed = Color(0xFFC0392B) // Slightly desaturated red
+// Evaluasi warna: sedikit lebih gelap agar margin AA di atas tint lebih lega (5.17:1)
+val ExpenseRed = Color(0xFFB53327)
 val ExpenseRedLight = Color(0xFFFBE9E7) // Very soft blush
 val ExpenseRedDark = Color(0xFFF4A7A0)   // Dark: merah pastel lembut (kontras 7.3:1 di bg tag)
 
@@ -73,25 +74,25 @@ val MoneyTagMixedTextDark = Color(0xFFE8EFEA) // Putih kehijauan — kontras di 
 // AA di atas putih DAN di atas tint 12% (semua >= 4.5:1 di tint) karena warna
 // yang sama dipakai untuk ikon, persentase, dan potongan donut.
 val CategoryColorsLight = listOf(
-    Color(0xFF3E6B7E), // Dusty blue (5.82:1 / tint 4.93)
-    Color(0xFF9E5446), // Soft terracotta (5.51:1 / tint 4.66)
-    Color(0xFF7F6326), // Muted ochre (5.65:1 / tint 4.80)
-    Color(0xFF376F52), // Sage green (5.90:1 / tint 5.01)
-    Color(0xFF725C99), // Muted plum (5.67:1 / tint 4.81)
-    Color(0xFF2A6C75), // Calm teal (6.00:1 / tint 5.05)
-    Color(0xFF995727), // Soft amber brown (5.3:1 / tint ~4.7)
-    Color(0xFF5C6C63)  // M2: netral sage-gray untuk "Lainnya" (5.56:1)
+    Color(0xFF3E6B7E), // Dusty blue — hue 198° (5.82:1 / tint 4.93)
+    Color(0xFF9E4F42), // Terracotta — hue 8°, dipisah dari ochre (5.75:1 / tint 4.86)
+    Color(0xFF7F6326), // Muted ochre — hue 41° (5.65:1 / tint 4.80)
+    Color(0xFF376F52), // Sage green — hue 149° (5.90:1 / tint 5.01)
+    Color(0xFF725C99), // Muted plum — hue 262° (5.67:1 / tint 4.81)
+    Color(0xFF566E38), // Moss/olive — hue 87°, pengganti teal yang bentrok (5.70:1 / tint 4.86)
+    Color(0xFF8E4F6B), // Muted berry — hue 333°, pengganti amber yang bentrok (6.03:1 / tint 5.09)
+    Color(0xFF5C6C63)  // M2: netral sage-gray untuk "Lainnya" (5.56:1 / tint 4.72)
 )
 
-// Kategori chart - dark mode (pastel muted, nyaman di layar gelap; semua >= 8.6:1
-// terhadap surface gelap #121A17).
+// Kategori chart - dark mode (pastel muted, nyaman di layar gelap; semua >= 7.9:1
+// terhadap surface gelap #17211D).
 val CategoryColorsDark = listOf(
-    Color(0xFF95B8D9), // Dusty blue (8.55:1)
-    Color(0xFFE8A598), // Muted coral (8.66:1)
-    Color(0xFFE3C77F), // Warm muted amber (10.75:1)
-    Color(0xFF8FD3B0), // Soft sage green (10.21:1)
-    Color(0xFFC7ABE8), // Soft lavender (8.79:1)
-    Color(0xFF86CFD6), // Calm cyan (10.04:1)
-    Color(0xFFF0B68E), // Soft peach (9.94:1)
-    Color(0xFFB7C5BD)  // M2: netral sage untuk "Lainnya" (9.90:1)
+    Color(0xFF95B8D9), // Dusty blue — hue 209° (7.97:1)
+    Color(0xFFE8A598), // Muted coral/terracotta — hue 10° (8.07:1)
+    Color(0xFFE0C27C), // Warm muted ochre — hue 42° (9.58:1)
+    Color(0xFF8FD3B0), // Soft sage green — hue 149° (9.52:1)
+    Color(0xFFC7ABE8), // Soft lavender/plum — hue 268° (8.19:1)
+    Color(0xFFBCD592), // Soft moss/olive — hue 82° (10.28:1)
+    Color(0xFFDDA3BD), // Soft berry — hue 333° (7.90:1)
+    Color(0xFFB7C5BD)  // M2: netral sage untuk "Lainnya" (9.23:1)
 )

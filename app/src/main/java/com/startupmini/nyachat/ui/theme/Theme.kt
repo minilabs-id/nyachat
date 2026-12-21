@@ -27,7 +27,9 @@ import androidx.core.view.WindowCompat
 private val LightColorScheme = lightColorScheme(
     primary = Color(0xFF007A49),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB4EFD0),
+    // Evaluasi warna: #B4EFD0 terasa terlalu "mint neon" untuk tab/chip
+    // aktif; #CDEFDD lebih kalem namun kontras teks tetap 11.81:1.
+    primaryContainer = Color(0xFFCDEFDD),
     onPrimaryContainer = Color(0xFF00301B),
     inversePrimary = Color(0xFF7CE0B4),
     secondary = Color(0xFF2365D8),
@@ -84,7 +86,9 @@ private val DarkColorScheme = darkColorScheme(
     onTertiaryContainer = Color(0xFFFFE2B5),
     background = Color(0xFF0D1412),
     onBackground = Color(0xFFDFE7E2),
-    surface = Color(0xFF121A17),
+    // Evaluasi warna: surface digeser dari #121A17 ke #17211D supaya
+    // kartu tidak menyatu dengan background (kontras 1.05 -> 1.13).
+    surface = Color(0xFF17211D),
     onSurface = Color(0xFFDFE7E2),
     surfaceVariant = Color(0xFF26312C),
     onSurfaceVariant = Color(0xFFB9C6BF),
@@ -100,10 +104,10 @@ private val DarkColorScheme = darkColorScheme(
     scrim = Color(0xFF000000),
     surfaceBright = Color(0xFF34413C),
     surfaceDim = Color(0xFF0D1412),
-    surfaceContainer = Color(0xFF1A2521),
-    surfaceContainerHigh = Color(0xFF232F2A),
-    surfaceContainerHighest = Color(0xFF2C3934),
-    surfaceContainerLow = Color(0xFF161F1C),
+    surfaceContainer = Color(0xFF1E2A25),
+    surfaceContainerHigh = Color(0xFF27332E),
+    surfaceContainerHighest = Color(0xFF303D37),
+    surfaceContainerLow = Color(0xFF1A2521),
     surfaceContainerLowest = Color(0xFF09100E)
 )
 

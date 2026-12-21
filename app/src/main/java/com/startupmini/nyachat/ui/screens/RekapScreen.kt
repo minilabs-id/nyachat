@@ -86,7 +86,7 @@ import kotlinx.coroutines.launch
 /**
  * Layar Rekap — ORKESTRASI setelah dekomposisi TASK-1.2 (awalnya 1442 baris):
  * - state (filter tab, bulan, kategori, hapus) → [RekapScreenState]
- * - kartu & grafik analitik → [RekapCharts] ([BalanceBannerCard], [DonutChart],
+ * - kartu & grafik analitik → [RekapCharts] ([BalanceBannerCard],
  *   [CategoryProgressRow], [RekapCategoryBreakdown])
  * - daftar & filter riwayat → [RekapList] ([TransactionItemCard], [RekapMonthNav],
  *   [RekapFilterHeader], [RekapEmptyState])
@@ -337,6 +337,19 @@ fun RekapScreen(
     // kategori/bulan tren semuanya bisa diketuk untuk melihat transaksinya). ──
     var detail by remember { mutableStateOf<RekapDetailData?>(null) }
     val periodText = monthLabel ?: stringResource(R.string.rekap_month_all)
+    // Rekap v2: judul saldo menyebut lingkup sebenarnya (bulan ini vs semua
+    // bulan) supaya angka besar tidak disalahartikan sebagai saldo total.
+    val scopeTitle = if (state.selectedMonth != null) {
+        stringResource(R.string.rekap_balance_title_month)
+    } else {
+        stringResource(R.string.rekap_balance_title_all)
+    }
+    // Anggaran selalu dihitung untuk satu bulan (bulan terpilih / bulan berjalan).
+    val budgetStripTitle = if (monthLabel != null) {
+        stringResource(R.string.rekap_budget_strip_title_month, monthLabel)
+    } else {
+        stringResource(R.string.rekap_budget_strip_title_current)
+    }
     val detailBalanceTitle = stringResource(R.string.balance_title)
     val detailIncomeTitle = stringResource(R.string.income_label)
     val detailExpenseTitle = stringResource(R.string.expense_label)
@@ -357,7 +370,8 @@ fun RekapScreen(
                 // Catatan: scrollbar tidak ditambahkan — API Foundation 1.11.4
                 // (BOM 2026.06.01) tidak menyediakan Modifier.verticalScrollbar;
                 // indikator posisi ngintip dari gestur scroll native Android.
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.background)
+                .testTag("rekap_list"),
             contentPadding = PaddingValues(bottom = 90.dp, top = 16.dp, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -374,6 +388,7 @@ fun RekapScreen(
                         onClear = { state.selectedMonth = null }
                     )
                     BalanceBannerCard(
+                        title = scopeTitle,
                         totalIncome = displayIncome,
                         totalExpense = displayExpense,
                         balance = balance,
@@ -420,37 +435,49 @@ fun RekapScreen(
                 }
             }
 
-            // 1b. Grafik tren multi-bulan (FASE 3.3) — hanya tampil bila ada data.
-            if (trendPoints.any { it.income > 0.0 || it.expense > 0.0 }) {
-                item(key = "multi_month_trend") {
-                    MultiMonthTrendCard(
-                        points = trendPoints,
-                        currencyFormat = currencyFormat,
-                        onMonthClick = { point ->
-                            val cal = Calendar.getInstance().apply {
-                                clear()
-                                set(point.year, point.month - 1, 1)
+            // 2. Kesehatan anggaran ringkas (Rekap v2): pita "masih boleh
+            // belanja berapa?" tepat di bawah ringkasan — sebelum kategori &
+            // riwayat. Terlipat = pita ringkas; diketuk = rincian penuh di
+            // tempat yang sama (tanpa lompatan scroll).
+            item(key = "budget_section") {
+                Column {
+                    if (budgetSectionExpanded) {
+                        CollapsibleSectionHeader(
+                            title = stringResource(R.string.rekap_budget_section_title),
+                            expanded = true,
+                            onToggle = { budgetSectionExpanded = false }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BudgetSectionCard(
+                            progressList = budgetProgress,
+                            currencyFormat = currencyFormat,
+                            onAddBudget = {
+                                budgetEditCategory = null
+                                budgetDialogOpen = true
+                            },
+                            onEditBudget = { category ->
+                                budgetEditCategory = category
+                                budgetDialogOpen = true
                             }
-                            detail = RekapDetailData(
-                                title = monthLabelFormat.format(cal.time),
-                                subtitle = detailMonthSubtitle,
-                                amountLabel = detailNetLabel,
-                                amount = point.net,
-                                amountIsIncome = null,
-                                transactions = transactions
-                                    .filter {
-                                        MonthlyAnalytics.isSameMonth(it.timestamp, point.year, point.month)
-                                    }
-                                    .sortedByDescending { it.timestamp },
-                                filterTypeTab = 0,
-                                filterMonth = point.year to point.month
-                            )
-                        }
-                    )
+                        )
+                    } else if (budgetProgress.isNotEmpty()) {
+                        BudgetStatusStrip(
+                            progressList = budgetProgress,
+                            title = budgetStripTitle,
+                            currencyFormat = currencyFormat,
+                            onClick = { budgetSectionExpanded = true }
+                        )
+                    } else {
+                        CollapsibleSectionHeader(
+                            title = stringResource(R.string.rekap_budget_section_title),
+                            expanded = false,
+                            onToggle = { budgetSectionExpanded = true }
+                        )
+                    }
                 }
             }
 
-            // 2. Category Breakdown Section (Visual Analytics)
+            // 3. Category Breakdown Section (Visual Analytics)
             if (categoryTotals.isNotEmpty()) {
                 item(key = "category_breakdown") {
                     RekapCategoryBreakdown(
@@ -483,71 +510,7 @@ fun RekapScreen(
                 }
             }
 
-            // 2b. Kartu gabungan Insight lokal + aksi AI — r1.9: dipindah ke
-            // atas riwayat agar tidak terkubur di paling bawah halaman.
-            item(key = "ai_insights_card") {
-                InsightsAiCard(
-                    insights = insights,
-                    isAuditLoading = isAuditLoading,
-                    onGenerateAudit = onGenerateAudit,
-                    isMonthlyLoading = isMonthlyLoading,
-                    onGenerateMonthly = onGenerateMonthly,
-                    isOffline = isAiOffline
-                )
-            }
-
-            // 2c. Anggaran & transaksi berulang — lipat default agar halaman
-            // ringkas; konten lengkap tetap satu ketuk.
-            item(key = "budget_section") {
-                Column {
-                    CollapsibleSectionHeader(
-                        title = stringResource(R.string.rekap_budget_section_title),
-                        expanded = budgetSectionExpanded,
-                        onToggle = { budgetSectionExpanded = !budgetSectionExpanded }
-                    )
-                    if (budgetSectionExpanded) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        BudgetSectionCard(
-                            progressList = budgetProgress,
-                            currencyFormat = currencyFormat,
-                            onAddBudget = {
-                                budgetEditCategory = null
-                                budgetDialogOpen = true
-                            },
-                            onEditBudget = { category ->
-                                budgetEditCategory = category
-                                budgetDialogOpen = true
-                            }
-                        )
-                    }
-                }
-            }
-            item(key = "recurring_section") {
-                Column {
-                    CollapsibleSectionHeader(
-                        title = stringResource(R.string.rekap_recurring_section_title),
-                        expanded = recurringSectionExpanded,
-                        onToggle = { recurringSectionExpanded = !recurringSectionExpanded }
-                    )
-                    if (recurringSectionExpanded) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        RecurringSectionCard(
-                            rules = recurringRules,
-                            currencyFormat = currencyFormat,
-                            onAddRule = {
-                                recurringEditCloudId = null
-                                recurringDialogOpen = true
-                            },
-                            onEditRule = { cloudId ->
-                                recurringEditCloudId = cloudId
-                                recurringDialogOpen = true
-                            }
-                        )
-                    }
-                }
-            }
-
-            // 3. Judul riwayat — bagian alur normal, tidak ikut sticky.
+            // 4. Judul riwayat — bagian alur normal, tidak ikut sticky.
             // Tombol "Tambah" di sini dihapus (duplikat FAB); cukup satu aksi
             // tambah yang selalu terlihat di kanan bawah.
             item(key = "history_title") {
@@ -610,7 +573,11 @@ fun RekapScreen(
                     }
                 ) { row ->
                     when (row) {
-                        is TransactionRow.DayHeader -> TransactionDayHeader(label = row.label)
+                        is TransactionRow.DayHeader -> TransactionDayHeader(
+                            label = row.label,
+                            net = row.net,
+                            currencyFormat = currencyFormat
+                        )
                         is TransactionRow.Item -> TransactionItemCard(
                             transaction = row.transaction,
                             onDelete = { state.pendingDelete = row.transaction },
@@ -618,6 +585,82 @@ fun RekapScreen(
                             currencyFormat = currencyFormat,
                             // L6: hormati reduced-motion (animasi item dimatikan).
                             modifier = if (Motion.reducedMotion) Modifier else Modifier.animateItem()
+                        )
+                    }
+                }
+            }
+
+            // 5. Wawasan & pengaturan sekunder (progressive disclosure): tren
+            // 6 bulan, insight AI, transaksi berulang. Diletakkan SETELAH
+            // riwayat supaya tugas harian (cari/catat/verifikasi transaksi)
+            // selalu lebih dekat daripada analitik reflektif.
+            item(key = "insights_section_header") {
+                Text(
+                    text = stringResource(R.string.rekap_insights_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (trendPoints.any { it.income > 0.0 || it.expense > 0.0 }) {
+                item(key = "multi_month_trend") {
+                    MultiMonthTrendCard(
+                        points = trendPoints,
+                        currencyFormat = currencyFormat,
+                        onMonthClick = { point ->
+                            val cal = Calendar.getInstance().apply {
+                                clear()
+                                set(point.year, point.month - 1, 1)
+                            }
+                            detail = RekapDetailData(
+                                title = monthLabelFormat.format(cal.time),
+                                subtitle = detailMonthSubtitle,
+                                amountLabel = detailNetLabel,
+                                amount = point.net,
+                                amountIsIncome = null,
+                                transactions = transactions
+                                    .filter {
+                                        MonthlyAnalytics.isSameMonth(it.timestamp, point.year, point.month)
+                                    }
+                                    .sortedByDescending { it.timestamp },
+                                filterTypeTab = 0,
+                                filterMonth = point.year to point.month
+                            )
+                        }
+                    )
+                }
+            }
+            item(key = "ai_insights_card") {
+                InsightsAiCard(
+                    insights = insights,
+                    isAuditLoading = isAuditLoading,
+                    onGenerateAudit = onGenerateAudit,
+                    isMonthlyLoading = isMonthlyLoading,
+                    onGenerateMonthly = onGenerateMonthly,
+                    isOffline = isAiOffline
+                )
+            }
+            item(key = "recurring_section") {
+                Column {
+                    CollapsibleSectionHeader(
+                        title = stringResource(R.string.rekap_recurring_section_title),
+                        expanded = recurringSectionExpanded,
+                        onToggle = { recurringSectionExpanded = !recurringSectionExpanded }
+                    )
+                    if (recurringSectionExpanded) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        RecurringSectionCard(
+                            rules = recurringRules,
+                            currencyFormat = currencyFormat,
+                            onAddRule = {
+                                recurringEditCloudId = null
+                                recurringDialogOpen = true
+                            },
+                            onEditRule = { cloudId ->
+                                recurringEditCloudId = cloudId
+                                recurringDialogOpen = true
+                            }
                         )
                     }
                 }

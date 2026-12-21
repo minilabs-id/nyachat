@@ -1,5 +1,6 @@
 package com.startupmini.nyachat.ui.util
 
+import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.data.local.FinancialTransaction
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -48,13 +49,16 @@ internal fun formatClockTime(millis: Long): String =
 
 /** Baris riwayat rekap: header hari atau item transaksi. */
 internal sealed interface TransactionRow {
-    data class DayHeader(val label: String, val key: String) : TransactionRow
+    /** [net] = pemasukan − pengeluaran pada hari itu (akuntansi mental harian). */
+    data class DayHeader(val label: String, val key: String, val net: Double = 0.0) : TransactionRow
     data class Item(val transaction: FinancialTransaction) : TransactionRow
 }
 
 /**
  * Susun daftar transaksi menjadi baris dengan header hari — header disisipkan
  * setiap kali tanggal berganti (mengikuti urutan input, biasanya terbaru dulu).
+ * Net harian dihitung per kelompok hari agar header bisa menampilkan ringkasan
+ * "hari ini masuk/keluar berapa" (membantu ingatan & evaluasi pengeluaran).
  */
 internal fun buildTransactionRows(
     transactions: List<FinancialTransaction>,
@@ -62,17 +66,25 @@ internal fun buildTransactionRows(
     yesterdayLabel: String
 ): List<TransactionRow> {
     val rows = mutableListOf<TransactionRow>()
-    transactions.forEachIndexed { index, tx ->
-        val prev = transactions.getOrNull(index - 1)
-        if (prev == null || !isSameDay(prev.timestamp, tx.timestamp)) {
-            rows.add(
-                TransactionRow.DayHeader(
-                    label = dayLabel(tx.timestamp, todayLabel, yesterdayLabel),
-                    key = "txday_${tx.timestamp}"
-                )
-            )
+    var index = 0
+    while (index < transactions.size) {
+        val first = transactions[index]
+        var end = index
+        var net = 0.0
+        while (end < transactions.size && isSameDay(first.timestamp, transactions[end].timestamp)) {
+            val tx = transactions[end]
+            net += if (tx.type == Constants.TransactionTypes.INCOME) tx.amount else -tx.amount
+            end++
         }
-        rows.add(TransactionRow.Item(tx))
+        rows.add(
+            TransactionRow.DayHeader(
+                label = dayLabel(first.timestamp, todayLabel, yesterdayLabel),
+                key = "txday_${first.timestamp}",
+                net = net
+            )
+        )
+        for (i in index until end) rows.add(TransactionRow.Item(transactions[i]))
+        index = end
     }
     return rows
 }

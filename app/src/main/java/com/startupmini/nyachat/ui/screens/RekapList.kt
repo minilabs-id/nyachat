@@ -84,6 +84,7 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 // Daftar & filter riwayat transaksi layar Rekap — diekstrak dari RekapScreen.kt
@@ -519,14 +520,22 @@ internal fun RekapEmptyState(
  * Gaya pill (audit konsistensi 2026-08-12): DISERAGAMKAN dengan DateSeparator
  * di menu Chat — surfaceVariant rounded 12dp, label kecil — supaya pembatas
  * tanggal terasa satu keluarga di kedua layar.
+ *
+ * Rekap v2: net harian (pemasukan − pengeluaran) ditampilkan di kanan pill.
+ * Sengaja netral (onSurfaceVariant, bukan merah/hijau) — angka ini titik acuan
+ * harian, bukan alarm; tanda +/− sudah membawa makna arah tanpa menghakimi.
  */
 @Composable
-internal fun TransactionDayHeader(label: String) {
-    Box(
+internal fun TransactionDayHeader(
+    label: String,
+    net: Double = 0.0,
+    currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        contentAlignment = Alignment.Center
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -537,6 +546,20 @@ internal fun TransactionDayHeader(label: String) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+        if (net != 0.0) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "${if (net > 0) "+ " else "- "}${currencyFormat.format(abs(net))}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .testTag("day_net")
             )
         }
     }

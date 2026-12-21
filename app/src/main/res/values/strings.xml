@@ -131,7 +131,8 @@
     <string name="rekap_insights_subtitle">Tren &amp; pola keuanganmu, dihitung langsung di perangkat</string>
     <string name="rekap_ai_action">Evaluasi</string>
     <string name="rekap_monthly_action">Bulanan</string>
-    <string name="rekap_category_header">Alokasi Pengeluaran</string>
+    <string name="rekap_category_header">Pengeluaran per Kategori</string>
+    <string name="rekap_insights_section_title">Wawasan</string>
     <string name="rekap_history_header">Riwayat Transaksi</string>
     <string name="rekap_add">Tambah</string>
     <string name="filter_all">Semua</string>
@@ -146,12 +147,24 @@
     <string name="balance_title">Total Saldo</string>
     <string name="income_label">Pemasukan</string>
     <string name="expense_label">Pengeluaran</string>
-    <string name="donut_total">Total</string>
-    <string name="donut_expense">Total Pengeluaran</string>
-    <!-- P2-18: ringkasan aksesibel donut chart (audit res/ 2026-08-14) —
-         sebelumnya prefix & satuan hardcoded di contentDescription. -->
-    <string name="donut_chart_summary">Ringkasan pengeluaran per kategori: %1$s</string>
-    <string name="donut_chart_category_part">%1$s %2$d persen</string>
+    <!-- Rekap v2 (riset persepsi & psikologi keuangan): lingkup saldo disebut
+         jujur (bulan ini vs semua bulan), rasio pengeluaran jadi titik acuan
+         netral, ringkasan anggaran selalu terlihat, net harian di header hari. -->
+    <string name="rekap_balance_title_month">Saldo bulan ini</string>
+    <string name="rekap_balance_title_all">Saldo semua bulan</string>
+    <string name="rekap_ratio_expense_of_income">Pengeluaran %1$d%% dari pemasukan</string>
+    <string name="rekap_ratio_over_income">Pengeluaran melebihi pemasukan</string>
+    <string name="rekap_ratio_no_income">Belum ada pemasukan pada periode ini</string>
+    <string name="rekap_budget_strip_title_current">Anggaran bulan ini</string>
+    <string name="rekap_budget_strip_title_month">Anggaran %1$s</string>
+    <string name="rekap_budget_badge_safe">Aman</string>
+    <string name="rekap_budget_badge_warning">%1$d mendekati batas</string>
+    <string name="rekap_budget_badge_exceeded">%1$d lewat anggaran</string>
+    <string name="rekap_budget_used">Terpakai %1$s dari %2$s</string>
+    <string name="rekap_budget_strip_open">Buka rincian anggaran</string>
+    <!-- P2-18: ringkasan aksesibel pita proporsi kategori (pengganti donut). -->
+    <string name="category_share_summary">Ringkasan pengeluaran per kategori: %1$s</string>
+    <string name="category_share_part">%1$s %2$d persen</string>
     <string name="tag_bendahara">💳 Bendahara</string>
     <string name="tag_anggota">👤 Anggota</string>
     <string name="tag_ketua">👑 Ketua</string>

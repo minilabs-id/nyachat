@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -60,7 +63,7 @@ import java.util.Locale
 /**
  * Simulasi menyeluruh menu Rekap: layar penuh (top/kategori/riwayat sticky/
  * kosong/budget+recurring expanded/dark/sempit/RTL), banner saldo, navigasi
- * bulan, breakdown kategori + donut + tren, header filter, kartu transaksi,
+ * bulan, breakdown kategori (pita proporsi) + tren, header filter, kartu transaksi,
  * empty state, kartu anggaran, transaksi berulang, dan kartu AI.
  * Setiap skenario dirender (golden) sekaligus diuji invariant layout.
  */
@@ -288,12 +291,29 @@ class RekapScenarioSimulationTest {
         composeRule.onNodeWithTag("rekap_month_label").assertIsDisplayed()
         composeRule.onNodeWithText("Maret 2025", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("balance_banner_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("multi_month_trend_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("category_breakdown_card").assertIsDisplayed()
+        // Rekap v2: judul lingkup + rasio pengeluaran + pita anggaran.
+        composeRule.onNodeWithText(str(R.string.rekap_balance_title_month), useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("balance_spending_ratio").assertIsDisplayed()
+        composeRule.onNodeWithTag("budget_status_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("fab_add_transaction").assertIsDisplayed()
+        // Progressive disclosure: kategori mulai terlihat, tren 6 bulan pindah
+        // ke bagian "Wawasan" setelah riwayat (tidak lagi di layar pertama).
+        composeRule.onNodeWithTag("category_breakdown_card").assertExists()
+        val categoryTop = bounds("category_breakdown_card").top
+        assertTrue(
+            "kartu kategori mulai terlihat di layar pertama",
+            categoryTop < rootBounds().bottom - px(80f)
+        )
+        assertTrue(
+            "tren 6 bulan tidak lagi mendahului riwayat",
+            composeRule.onAllNodesWithTag("multi_month_trend_card", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
         println("REKAP_METRIC banner_h=${heightDp("balance_banner_card")}")
-        println("REKAP_METRIC trend_h=${heightDp("multi_month_trend_card")}")
+        println("REKAP_METRIC budget_strip_h=${heightDp("budget_status_strip")}")
         assertInsideRoot("balance_banner", bounds("balance_banner_card"))
+        assertInsideRoot("budget_status_strip", bounds("budget_status_strip"))
     }
 
     // ── 2. Full screen: kategori & AI ──────────────────────────────────────
@@ -314,7 +334,9 @@ class RekapScenarioSimulationTest {
 
     @Test
     fun `simulasi rekap penuh riwayat dengan header sticky`() {
-        setFullRekap(initialIndex = 7)
+        // Rekap v2: header sticky kini item ke-4 (0 banner, 1 anggaran,
+        // 2 kategori, 3 judul riwayat, 4 header sticky).
+        setFullRekap(initialIndex = 4)
         snap("03_full_history_sticky")
         val header = bounds("rekap_filter_header")
         println("REKAP_METRIC sticky_header_h=${header.height / composeRule.density.density}")
@@ -348,8 +370,11 @@ class RekapScenarioSimulationTest {
         setFullRekap(
             state = state, transactions = emptyList(), totalIncome = 0.0, totalExpense = 0.0,
             budgets = emptyList(), recurringRules = emptyList(), insights = emptyList(),
-            lastSyncedAtMillis = null, initialIndex = 5
+            lastSyncedAtMillis = null
         )
+        composeRule.onNodeWithTag("rekap_list")
+            .performScrollToNode(hasTestTag("rekap_empty_state"))
+        composeRule.waitForIdle()
         snap("04_full_empty_brand_new")
         composeRule.onNodeWithText(str(R.string.rekap_empty_title), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.rekap_empty_hint), useUnmergedTree = true).assertIsDisplayed()
@@ -372,7 +397,10 @@ class RekapScenarioSimulationTest {
             selectedFilterTab = 0
             searchQuery = "tidak-ada-yang-cocok"
         }
-        setFullRekap(state = state, initialIndex = 5)
+        setFullRekap(state = state)
+        composeRule.onNodeWithTag("rekap_list")
+            .performScrollToNode(hasTestTag("rekap_empty_state"))
+        composeRule.waitForIdle()
         snap("05_full_empty_filtered")
         composeRule.onNodeWithText(str(R.string.ux_no_filter_results), useUnmergedTree = true).assertIsDisplayed()
         val clear = bounds("rekap_clear_filter_button")
@@ -485,6 +513,8 @@ class RekapScenarioSimulationTest {
             )
         }
         snap("08_category_breakdown")
+        // Rekap v2: donut diganti pita proporsi 100% (tetap satu ringkasan visual).
+        composeRule.onNodeWithTag("category_share_strip", useUnmergedTree = true).assertExists()
         val card = bounds("category_breakdown_card")
         assertInsideRoot("category_breakdown_card", card)
         // Nama kategori tidak boleh tergencet oleh kolom nominal (bug weight).
@@ -522,6 +552,7 @@ class RekapScenarioSimulationTest {
             )
         }
         snap("09_category_breakdown_many")
+        composeRule.onNodeWithTag("category_share_strip", useUnmergedTree = true).assertExists()
         val card = bounds("category_breakdown_card")
         println("REKAP_METRIC breakdown_many_h=${card.height / composeRule.density.density}")
         assertInsideRoot("category_breakdown_many", card)
@@ -753,7 +784,7 @@ class RekapScenarioSimulationTest {
 
     @Test
     fun `simulasi rekap penuh mode gelap riwayat`() {
-        setFullRekap(initialIndex = 7, dark = true)
+        setFullRekap(initialIndex = 4, dark = true)
         snap("16_full_dark_history")
         composeRule.onNodeWithTag("rekap_filter_header").assertIsDisplayed()
         composeRule.onNodeWithTag("transaction_item_2").assertIsDisplayed()
@@ -809,7 +840,7 @@ class RekapScenarioSimulationTest {
 
     @Test
     fun `simulasi rekap penuh tata letak RTL`() {
-        setFullRekap(initialIndex = 7, rtl = true)
+        setFullRekap(initialIndex = 4, rtl = true)
         snap("19_full_rtl")
         val header = bounds("rekap_filter_header")
         val card = bounds("transaction_item_2")
@@ -822,17 +853,22 @@ class RekapScenarioSimulationTest {
 
     @Test
     fun `simulasi rekap penuh bagian anggaran dan berulang terbuka`() {
-        setFullRekap(initialIndex = 4)
-        composeRule.waitForIdle()
-        // Expand kedua section (default terlipat).
-        composeRule.onNodeWithText(str(R.string.rekap_budget_section_title), useUnmergedTree = true).performClick()
+        setFullRekap()
+        // Rekap v2: pita anggaran ringkas di bawah ringkasan → tap membuka
+        // rincian penuh di tempat yang sama (satu ketuk).
+        composeRule.onNodeWithTag("budget_status_strip").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("budget_section_card").assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.rekap_recurring_section_title), useUnmergedTree = true).performClick()
+        assertInsideRoot("budget_expanded", bounds("budget_section_card"))
+        // Transaksi berulang ada di bagian "Wawasan" setelah riwayat → gulir.
+        composeRule.onNodeWithTag("rekap_list")
+            .performScrollToNode(hasText(str(R.string.rekap_recurring_section_title)))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.rekap_recurring_section_title), useUnmergedTree = true)
+            .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("recurring_section_card").assertIsDisplayed()
         snap("20_full_budget_recurring_expanded")
-        assertInsideRoot("budget_expanded", bounds("budget_section_card"))
         assertInsideRoot("recurring_expanded", bounds("recurring_section_card"))
     }
 
@@ -892,8 +928,13 @@ class RekapScenarioSimulationTest {
         composeRule.onNodeWithTag("category_row_${Constants.Categories.GROCERIES}").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()
-        composeRule.onNodeWithText("Belanja sembako mingguan di pasar", useUnmergedTree = true)
-            .assertIsDisplayed()
+        // Teks yang sama bisa juga masih ter-compose di riwayat belakang overlay
+        // (Rekap v2 menaruh riwayat tepat setelah kategori) → cukup pastikan ada.
+        assertTrue(
+            "transaksi kategori tampil di panel detail",
+            composeRule.onAllNodesWithText("Belanja sembako mingguan di pasar", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
         composeRule.onNodeWithTag("rekap_detail_tx_2").assertIsDisplayed()
         snap("22_detail_category")
         composeRule.onNodeWithTag("rekap_detail_filter").performClick()
@@ -913,6 +954,10 @@ class RekapScenarioSimulationTest {
     fun `simulasi detail dari bulan pada grafik tren`() {
         val state = RekapScreenState().apply { selectedMonth = 2025 to 3 }
         setFullRekap(state = state)
+        // Rekap v2: tren 6 bulan ada di bagian "Wawasan" setelah riwayat.
+        composeRule.onNodeWithTag("rekap_list")
+            .performScrollToNode(hasTestTag("multi_month_trend_card"))
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("trend_month_2025_3").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()

@@ -16,7 +16,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.data.local.ChatMessage
 import com.startupmini.nyachat.data.remote.SyncStatus
-import com.startupmini.nyachat.ui.theme.CategoryColorsDark
 import com.startupmini.nyachat.ui.theme.CoupleFinanceTheme
 import org.junit.Rule
 import org.junit.Test
@@ -116,24 +115,6 @@ class AppSnapshotDarkTest {
                 totalExpense = 1_250_000.0,
                 balance = 3_750_000.0,
                 syncStatus = SyncStatus.SYNCED
-            )
-        }
-    }
-
-    @Test
-    fun `dark donut chart kategori termasuk slice kecil`() {
-        val totals = listOf(
-            "Makanan & Minuman" to 300_000.0,
-            "Transportasi" to 150_000.0,
-            "Tagihan & Utilitas" to 80_000.0,
-            "Hiburan & Belanja" to 39_000.0,
-            "Lain-lain" to 1_000.0
-        )
-        capture("dark_donut_chart") {
-            DonutChart(
-                categoryTotals = totals,
-                totalExpense = 570_000.0,
-                colors = CategoryColorsDark
             )
         }
     }

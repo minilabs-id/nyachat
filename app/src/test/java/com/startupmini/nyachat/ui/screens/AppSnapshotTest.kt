@@ -30,7 +30,6 @@ import com.startupmini.nyachat.data.local.ChatMessage
 import com.startupmini.nyachat.data.local.FinancialTransaction
 import com.startupmini.nyachat.data.remote.ReceiptStats
 import com.startupmini.nyachat.data.remote.SyncStatus
-import com.startupmini.nyachat.ui.theme.CategoryColorsLight
 import com.startupmini.nyachat.ui.theme.CoupleFinanceTheme
 import org.junit.Rule
 import org.junit.Test
@@ -255,25 +254,6 @@ class AppSnapshotTest {
                 totalExpense = 250_000.0,
                 balance = -250_000.0,
                 syncStatus = SyncStatus.OFFLINE
-            )
-        }
-    }
-
-    @Test
-    fun `donut chart kategori termasuk slice kecil`() {
-        // P2-18: slice kecil (<0.5°) tidak boleh merusak posisi slice lain.
-        val totals = listOf(
-            "Makanan & Minuman" to 300_000.0,
-            "Transportasi" to 150_000.0,
-            "Tagihan & Utilitas" to 80_000.0,
-            "Hiburan & Belanja" to 39_000.0,
-            "Lain-lain" to 1_000.0 // ~0.17° — nyaris tak terlihat
-        )
-        capture("donut_chart") {
-            DonutChart(
-                categoryTotals = totals,
-                totalExpense = 570_000.0,
-                colors = CategoryColorsLight
             )
         }
     }

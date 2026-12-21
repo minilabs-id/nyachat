@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -26,9 +27,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +55,128 @@ import com.startupmini.nyachat.data.analytics.BudgetLevel
 import com.startupmini.nyachat.data.analytics.BudgetProgress
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 import java.text.NumberFormat
+
+/**
+ * Rekap v2: ringkasan kesehatan anggaran dalam satu pita ringkas di bawah kartu
+ * saldo — menjawab pertanyaan akuntansi mental "masih boleh belanja berapa?"
+ * tanpa membuka rincian. Ambang sama dengan [BudgetSectionCard]; tap membuka
+ * rincian (lihat RekapScreen).
+ */
+@Composable
+fun BudgetStatusStrip(
+    progressList: List<BudgetProgress>,
+    title: String,
+    currencyFormat: NumberFormat,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (progressList.isEmpty()) return
+    val semantic = LocalSemanticColors.current
+    val exceededCount = progressList.count { it.level == BudgetLevel.EXCEEDED }
+    val warningCount = progressList.count { it.level == BudgetLevel.WARNING }
+    val level = when {
+        exceededCount > 0 -> BudgetLevel.EXCEEDED
+        warningCount > 0 -> BudgetLevel.WARNING
+        else -> BudgetLevel.SAFE
+    }
+    val badgeColor = when (level) {
+        BudgetLevel.SAFE -> semantic.income
+        BudgetLevel.WARNING -> semantic.warning
+        BudgetLevel.EXCEEDED -> semantic.expense
+    }
+    val badgeText = when {
+        exceededCount > 0 -> stringResource(R.string.rekap_budget_badge_exceeded, exceededCount)
+        warningCount > 0 -> stringResource(R.string.rekap_budget_badge_warning, warningCount)
+        else -> stringResource(R.string.rekap_budget_badge_safe)
+    }
+    val totalLimit = progressList.sumOf { it.limitAmount }
+    val totalSpent = progressList.sumOf { it.spentAmount }
+    val usedFraction = if (totalLimit > 0.0) (totalSpent / totalLimit).toFloat().coerceIn(0f, 1f) else 0f
+    val openLabel = stringResource(R.string.rekap_budget_strip_open)
+
+    Card(
+        shape = RoundedCornerShape(Constants.Ui.CORNER_L.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("budget_status_strip")
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = openLabel,
+                    onClick = onClick
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Savings,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    color = badgeColor.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            LinearProgressIndicator(
+                progress = { usedFraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = badgeColor,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+            Text(
+                text = stringResource(
+                    R.string.rekap_budget_used,
+                    currencyFormat.format(totalSpent),
+                    currencyFormat.format(totalLimit)
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
 
 /** Kartu ringkasan anggaran bulanan per kategori di layar Rekap (FASE 3.1). */
 @Composable

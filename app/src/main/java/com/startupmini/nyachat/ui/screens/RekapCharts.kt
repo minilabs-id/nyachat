@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,7 +64,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,13 +84,16 @@ import com.startupmini.nyachat.ui.theme.Motion
 import com.startupmini.nyachat.ui.util.formatClockTime
 import com.startupmini.nyachat.ui.util.idrCurrencyFormat
 import java.text.NumberFormat
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 // Kartu & grafik analitik layar Rekap — diekstrak dari RekapScreen.kt (TASK-1.2.1)
 // tanpa perubahan behavior. Warna kategori dipilih sesuai tema.
 
 @Composable
 fun BalanceBannerCard(
+    // Rekap v2: judul mengikuti lingkup yang benar-benar ditampilkan
+    // ("Saldo bulan ini" vs "Saldo semua bulan") — mental accounting jujur.
+    title: String = stringResource(R.string.balance_title),
     totalIncome: Double,
     totalExpense: Double,
     balance: Double,
@@ -148,7 +151,7 @@ fun BalanceBannerCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.balance_title),
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                         fontWeight = FontWeight.Medium
@@ -197,8 +200,8 @@ fun BalanceBannerCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = currencyFormat.format(bal),
-                            style = if (isNarrowScreen) MaterialTheme.typography.headlineSmall
-                            else MaterialTheme.typography.displaySmall,
+                            style = (if (isNarrowScreen) MaterialTheme.typography.headlineSmall
+                            else MaterialTheme.typography.displaySmall).copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = balColor,
                             maxLines = 1,
@@ -274,8 +277,8 @@ fun BalanceBannerCard(
                         Text(
                             text = currencyFormat.format(income),
                             // B-M8: satu step lebih kecil di layar 320dp.
-                            style = if (isNarrowScreen) MaterialTheme.typography.titleSmall
-                                    else MaterialTheme.typography.titleMedium,
+                            style = (if (isNarrowScreen) MaterialTheme.typography.titleSmall
+                                    else MaterialTheme.typography.titleMedium).copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.SemiBold,
                             // L4: warna semantik (hijau) — bukan onSurface netral.
                             color = semantic.income,
@@ -336,8 +339,8 @@ fun BalanceBannerCard(
                         Text(
                             text = currencyFormat.format(expense),
                             // B-M8: satu step lebih kecil di layar 320dp.
-                            style = if (isNarrowScreen) MaterialTheme.typography.titleSmall
-                                    else MaterialTheme.typography.titleMedium,
+                            style = (if (isNarrowScreen) MaterialTheme.typography.titleSmall
+                                    else MaterialTheme.typography.titleMedium).copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.SemiBold,
                             // L4: warna semantik (merah) — bukan onSurface netral.
                             color = semantic.expense,
@@ -345,6 +348,53 @@ fun BalanceBannerCard(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
+                }
+            }
+
+            // Rekap v2: rasio pengeluaran terhadap pemasukan — titik acuan
+            // netral agar pengguna bisa menilai laju belanja tanpa menghitung
+            // sendiri. Merah hanya saat pengeluaran benar-benar melebihi
+            // pemasukan (loss aversion diarahkan ke sinyal yang bisa ditindak).
+            if (totalIncome > 0.0 || totalExpense > 0.0) {
+                val overIncome = totalIncome > 0.0 && totalExpense > totalIncome
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (totalIncome > 0.0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            val ratio = (totalExpense / totalIncome).toFloat().coerceIn(0f, 1f)
+                            if (ratio > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(ratio)
+                                        .height(8.dp)
+                                        .background(semantic.expense)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = when {
+                            totalIncome <= 0.0 -> stringResource(R.string.rekap_ratio_no_income)
+                            overIncome -> stringResource(R.string.rekap_ratio_over_income)
+                            else -> stringResource(
+                                R.string.rekap_ratio_expense_of_income,
+                                (totalExpense / totalIncome * 100.0).roundToInt()
+                            )
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (overIncome) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (overIncome || totalIncome <= 0.0) semantic.expense
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("balance_spending_ratio")
+                    )
                 }
             }
         }
@@ -603,40 +653,40 @@ private fun trendPercentLabel(delta: Double, amount: Double, newLabel: String): 
     return if (delta > 0) "+$pct%" else "$pct%"
 }
 
-/** M2/L11: label agregat untuk potongan di luar Top-7 / slice kecil. */
+/** M2/L11: label agregat untuk potongan di luar Top-7 / porsi sangat kecil. */
 private const val LAINNYA_LABEL = "Lainnya"
-private const val MAX_DONUT_SLICES = 7
-private const val MIN_SLICE_DEG = 0.5f
+private const val MAX_CATEGORY_SLICES = 7
+private const val MIN_SLICE_SHARE = 0.5f / 360f
 
 /**
- * Batasi donut & legend ke maksimal [MAX_DONUT_SLICES] potongan. Kategori di
- * luar Top-7 DAN slice yang terlalu kecil (<0.5°) dilipat menjadi satu "Lainnya"
- * supaya warna tidak berulang (palette 7 warna) dan tidak ada entri legend tanpa
- * potongan donut (L11).
+ * Batasi pita proporsi & baris ke maksimal [MAX_CATEGORY_SLICES] potongan.
+ * Kategori di luar Top-7 DAN porsi yang terlalu kecil (<0.5% total) dilipat
+ * menjadi satu "Lainnya" supaya warna tidak berulang (palette 7 warna) dan
+ * tidak ada entri tanpa segmen (L11).
  */
-private fun donutSlices(
+private fun breakdownSlices(
     all: List<Pair<String, Double>>,
     total: Double
 ): List<Pair<String, Double>> {
     if (all.isEmpty() || total <= 0) return all
-    val minAmount = total * (MIN_SLICE_DEG / 360f)
-    val head = all.filter { it.second >= minAmount }.take(MAX_DONUT_SLICES)
+    val minAmount = total * MIN_SLICE_SHARE
+    val head = all.filter { it.second >= minAmount }.take(MAX_CATEGORY_SLICES)
     if (head.isEmpty()) return listOf(LAINNYA_LABEL to total)
     val foldedAmount = all.filterNot { it in head }.sumOf { it.second }
     if (foldedAmount <= 0) return head
     return if (foldedAmount >= minAmount) {
         head + (LAINNYA_LABEL to foldedAmount)
     } else {
-        // Sisa terlalu kecil untuk digambar → gabung ke slice terakhir yang
-        // sudah terlihat (tidak ada legend "hampa").
+        // Sisa terlalu kecil untuk digambar → gabung ke potongan terakhir yang
+        // sudah terlihat (tidak ada baris "hampa").
         val last = head.last()
         head.dropLast(1) + (last.first to (last.second + foldedAmount))
     }
 }
 
-/** Bagian breakdown kategori (analitik visual Rekap): donut chart + baris progres
- *  per kategori dengan tren MoM. Diekstrak dari RekapScreen (TASK-1.2.1) — aksi
- *  filter kategori di-hoist ke layar via [onCategoryClick]. */
+/** Bagian breakdown kategori (analitik visual Rekap): pita proporsi + baris
+ *  progres per kategori dengan tren MoM. Diekstrak dari RekapScreen (TASK-1.2.1)
+ *  — aksi filter kategori di-hoist ke layar via [onCategoryClick]. */
 @Composable
 internal fun RekapCategoryBreakdown(
     categoryTotals: List<Pair<String, Double>>,
@@ -647,9 +697,9 @@ internal fun RekapCategoryBreakdown(
     onCategoryClick: (String) -> Unit,
     currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
 ) {
-    // M2 + L11: satu daftar `slices` dipakai donut DAN legend → selalu konsisten.
+    // M2 + L11: satu daftar `slices` dipakai pita DAN baris → selalu konsisten.
     val slices = remember(categoryTotals, totalExpense) {
-        donutSlices(categoryTotals, totalExpense)
+        breakdownSlices(categoryTotals, totalExpense)
     }
     Column {
         Row(
@@ -683,14 +733,16 @@ internal fun RekapCategoryBreakdown(
                 .testTag("category_breakdown_card")
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.padding(18.dp)
             ) {
-                DonutChart(
-                    categoryTotals = slices,
+                // Rekap v2: pita proporsi 100% (10dp) menggantikan donut 160dp.
+                // Persepsi panjang lebih akurat daripada sudut/area dan tidak
+                // menduplikasi baris di bawahnya; detail tetap di baris.
+                CategoryShareStrip(
+                    slices = slices,
                     totalExpense = totalExpense,
                     colors = colors,
-                    currencyFormat = currencyFormat
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -720,103 +772,40 @@ internal fun RekapCategoryBreakdown(
     }
 }
 
+/**
+ * Rekap v2: pita proporsi 100% (pengganti donut). Tiap segmen = pangsa kategori
+ * terhadap total pengeluaran; urutan & warna sama dengan baris di bawahnya.
+ * Persepsi panjang lebih akurat daripada sudut/area (Cleveland & McGill) dan
+ * pita 10dp jauh lebih hemat tinggi dibanding donut 160dp. Ringkasan dibacakan
+ * sekali untuk TalkBack lewat [category_share_summary].
+ */
 @Composable
-fun DonutChart(
-    categoryTotals: List<Pair<String, Double>>,
+private fun CategoryShareStrip(
+    slices: List<Pair<String, Double>>,
     totalExpense: Double,
     colors: List<Color>,
-    modifier: Modifier = Modifier,
-    currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
+    modifier: Modifier = Modifier
 ) {
-    if (totalExpense <= 0 || categoryTotals.isEmpty()) return
-
-    // P2-18: ringkasan aksesibel — pembaca layar membacakan proporsi kategori
-    // daripada "grafik tanpa deskripsi". Teks lewat strings.xml (audit res/ 2026-08-14)
-    // — sebelumnya prefix & satuan "persen" hardcoded di contentDescription.
-    val categoryPartFormat = stringResource(R.string.donut_chart_category_part)
-    val chartSummary = categoryTotals
-        .joinToString(", ") { (category, amount) ->
-            val pct = (amount / totalExpense * 100).toInt()
-            categoryPartFormat.format(category, pct)
-        }
-    // Resolve di context composable (blok semantics bukan composable context).
-    val chartSummaryDesc = stringResource(R.string.donut_chart_summary, chartSummary)
-
-    // C16: ukuran donut mengikuti fontScale (dibatasi) supaya label tengah tidak
-    // menimpa cincin saat aksesibilitas font besar.
-    val chartScale = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-    // B-M9: 160f * 1.5 = 240dp meluap di layar 320dp. Batasi dengan ruang
-    // aktual: LazyColumn 16dp*2 + Card 18dp*2 + Box 16dp*2 = 100dp padding,
-    // dikurangi padding Box 16dp*2 → availableWidthDp - 32f.
-    val availableWidthDp = LocalConfiguration.current.screenWidthDp - 100f
-    val donutSize = min(160f * chartScale, availableWidthDp - 32f).dp
-    val donutStroke = (24f * chartScale).dp
-
-    Box(
+    if (totalExpense <= 0.0 || slices.isEmpty()) return
+    val partFormat = stringResource(R.string.category_share_part)
+    val summary = slices.joinToString(", ") { (category, amount) ->
+        partFormat.format(category, (amount / totalExpense * 100).toInt())
+    }
+    val summaryDesc = stringResource(R.string.category_share_summary, summary)
+    Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            // B24: ringkasan dibacakan sekali — Canvas + teks tengah tidak ikut
-            // mengumumkan ("Total ...", "Pengeluaran ...", nominal) secara terpisah.
-            .clearAndSetSemantics { contentDescription = chartSummaryDesc },
-        contentAlignment = Alignment.Center
+            .height(10.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .semantics { contentDescription = summaryDesc }
+            .testTag("category_share_strip"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.size(donutSize)) {
-            var startAngle = -90f
-            val strokeWidth = donutStroke.toPx()
-            // Gap tetap 2° tapi DIPOTONG di slice kecil: `sweepAngle - gap` tidak
-            // boleh negatif (drawArc dengan sweep negatif melukis ke arah salah).
-            val gap = 2f
-
-            categoryTotals.forEachIndexed { index, (_, amount) ->
-                val sweepAngle = ((amount / totalExpense) * 360).toFloat()
-                // Normalnya tidak ada slice <0.5° (sudah dilipat jadi "Lainnya"
-                // oleh donutSlices). Guard ini tetap ada untuk pemanggil langsung
-                // dan tetap majukan startAngle supaya slice berikutnya akurat.
-                if (sweepAngle >= 0.5f) {
-                    val drawnSweep = (sweepAngle - gap).coerceAtLeast(0.5f)
-                    drawArc(
-                        color = colors[index % colors.size],
-                        startAngle = startAngle,
-                        sweepAngle = drawnSweep,
-                        useCenter = false,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = strokeWidth,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        ),
-                        size = androidx.compose.ui.geometry.Size(size.width, size.height),
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, 0f)
-                    )
-                }
-                startAngle += sweepAngle
-            }
-        }
-
-        // Inner text
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = stringResource(R.string.donut_total),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(R.string.donut_expense),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            // P2.6: nominal total di tengah donut (pola Mint) — sebelumnya hanya
-            // label tanpa angka, pengguna harus membaca legend untuk tahu total.
-            Text(
-                text = currencyFormat.format(totalExpense),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                // B-M9: label tengah dibatasi diameter dikurangi dua ketebalan
-                // cincin + jarak, supaya tidak menimpa ring saat donut mengecil.
-                modifier = Modifier.widthIn(max = donutSize - donutStroke * 2f - 8.dp)
+        slices.forEachIndexed { index, (_, amount) ->
+            Box(
+                modifier = Modifier
+                    .weight((amount / totalExpense).toFloat().coerceAtLeast(0.001f))
+                    .fillMaxHeight()
+                    .background(colors[index % colors.size])
             )
         }
     }

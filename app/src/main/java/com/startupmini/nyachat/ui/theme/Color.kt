@@ -72,8 +72,7 @@ val MoneyTagMixedTextDark = Color(0xFFE8EFEA) // Putih kehijauan — kontras di 
 // Palet Rekap v4 — HANYA 5 hue kromatik + 1 netral untuk "Lainnya".
 // Hue mengalir mulus dari dingin ke hangat (langkah ~45°: 205→158→112→62→18)
 // sehingga kategori berdampingan terasa satu keluarga, saturasi sedang (0.42,
-// tidak nyolok). [CategoryColors*] = tinta (ikon/persen) yang lolos AA teks;
-// [CategoryFills*] = isi pita proporsi yang lebih lembut (grafik >= 3:1).
+// tidak nyolok). Warna dipakai sebagai tinta ikon/persen yang lolos AA teks.
 val CategoryColorsLight = listOf(
     Color(0xFF3D7094), // Lagoon — hue 205° (5.35:1 putih / 4.56 tint 12%)
     Color(0xFF31775D), // Sage — hue 158° (5.35:1 / 4.56)
@@ -83,16 +82,7 @@ val CategoryColorsLight = listOf(
     Color(0xFF5B6F68)  // Netral sage untuk "Lainnya" (5.35:1 / 4.58)
 )
 
-val CategoryFillsLight = listOf(
-    Color(0xFF5992BB), // Lagoon lembut (3.35:1 di putih)
-    Color(0xFF409C7A), // Sage lembut (3.35:1)
-    Color(0xFF4D9E40), // Olive lembut (3.35:1)
-    Color(0xFF8E913B), // Honey lembut (3.35:1)
-    Color(0xFFBE7C60), // Clay lembut (3.35:1)
-    Color(0xFF759389)  // Netral lembut (3.35:1)
-)
-
-// Dark mode: tinta diredam (~6.4:1 di #17211D, bukan neon) dan isi pita ~4.6:1.
+// Dark mode: tinta diredam (~6.4:1 di #17211D, bukan neon).
 val CategoryColorsDark = listOf(
     Color(0xFF78A7C8), // Lagoon — hue 205° (6.40:1)
     Color(0xFF49B38C), // Sage — hue 158° (6.40:1)
@@ -100,13 +90,4 @@ val CategoryColorsDark = listOf(
     Color(0xFFA3A744), // Honey — hue 62° (6.40:1)
     Color(0xFFCA957E), // Clay — hue 18° (6.40:1)
     Color(0xFF92A69F)  // Netral sage untuk "Lainnya" (6.40:1)
-)
-
-val CategoryFillsDark = listOf(
-    Color(0xFF518DB8), // Lagoon lembut (4.60:1)
-    Color(0xFF3D9676), // Sage lembut (4.60:1)
-    Color(0xFF4A983E), // Olive lembut (4.60:1)
-    Color(0xFF898C39), // Honey lembut (4.60:1)
-    Color(0xFFBB7659), // Clay lembut (4.60:1)
-    Color(0xFF6F8E83)  // Netral lembut (4.60:1)
 )

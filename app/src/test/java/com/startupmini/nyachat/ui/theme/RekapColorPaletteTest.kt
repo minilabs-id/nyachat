@@ -76,8 +76,6 @@ class RekapColorPaletteTest {
         // Rekap v4: 5 hue kromatik + 1 netral untuk "Lainnya" (bukan 8 warna).
         assertEquals(6, CategoryColorsLight.size)
         assertEquals(6, CategoryColorsDark.size)
-        assertEquals(6, CategoryFillsLight.size)
-        assertEquals(6, CategoryFillsDark.size)
         val chromatic = CategoryColorsLight.take(5)
         chromatic.forEachIndexed { i, c ->
             assertTrue("Kategori #$i harus kromatik", saturation(c) >= 0.2f)
@@ -93,21 +91,6 @@ class RekapColorPaletteTest {
             var step = abs(hues[i] - hues[i + 1])
             if (step > 180f) step = 360f - step
             assertTrue("Langkah hue #$i→#${i + 1} = $step° (harus 30–60°)", step in 30f..60f)
-        }
-    }
-
-    @Test
-    fun categoryFillsMeetGraphicContrast() {
-        // Isi pita proporsi = elemen grafik di atas surface → minimal 3:1.
-        // (Tint terpilih hanya dipakai baris yang memakai tinta, bukan fill.)
-        CategoryFillsLight.forEachIndexed { index, color ->
-            val onWhite = contrast(color, Color.White)
-            assertTrue("Fill light #$index on white = $onWhite (< 3.0)", onWhite >= 3.0f)
-        }
-        val darkSurface = Color(0xFF17211D)
-        CategoryFillsDark.forEachIndexed { index, color ->
-            val ratio = contrast(color, darkSurface)
-            assertTrue("Fill dark #$index = $ratio (< 3.0)", ratio >= 3.0f)
         }
     }
 

@@ -159,8 +159,6 @@
     <string name="rekap_budget_used">Terpakai %1$s dari %2$s</string>
     <string name="rekap_budget_strip_open">Buka rincian anggaran</string>
     <!-- P2-18: ringkasan aksesibel pita proporsi kategori (pengganti donut). -->
-    <string name="category_share_summary">Ringkasan pengeluaran per kategori: %1$s</string>
-    <string name="category_share_part">%1$s %2$d persen</string>
     <string name="tag_bendahara">💳 Bendahara</string>
     <string name="tag_anggota">👤 Anggota</string>
     <string name="tag_ketua">👑 Ketua</string>

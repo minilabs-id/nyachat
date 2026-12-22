@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -602,9 +601,9 @@ private fun breakdownSlices(
     }
 }
 
-/** Bagian breakdown kategori (analitik visual Rekap): pita proporsi + baris
- *  ikon–nominal–persen per kategori. Diekstrak dari RekapScreen (TASK-1.2.1)
- *  — aksi filter kategori di-hoist ke layar via [onCategoryClick]. */
+/** Bagian breakdown kategori (analitik visual Rekap): baris ikon–nominal–persen
+ *  per kategori (tanpa pita/garis proporsi). Diekstrak dari RekapScreen
+ *  (TASK-1.2.1) — aksi filter kategori di-hoist ke layar via [onCategoryClick]. */
 @Composable
 internal fun RekapCategoryBreakdown(
     categoryTotals: List<Pair<String, Double>>,
@@ -614,12 +613,10 @@ internal fun RekapCategoryBreakdown(
     onCategoryClick: (String) -> Unit,
     currencyFormat: NumberFormat = remember { idrCurrencyFormat() }
 ) {
-    // M2 + L11: satu daftar `slices` dipakai pita DAN baris → selalu konsisten.
+    // M2 + L11: satu daftar `slices` dipakai untuk pita DAN baris → selalu konsisten.
     val slices = remember(categoryTotals, totalExpense) {
         breakdownSlices(categoryTotals, totalExpense)
     }
-    // Pita memakai warna isi yang lebih lembut; baris memakai tinta AA.
-    val fillColors = LocalSemanticColors.current.categoryFillPalette
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -647,18 +644,8 @@ internal fun RekapCategoryBreakdown(
             Column(
                 modifier = Modifier.padding(18.dp)
             ) {
-                // Rekap v2: pita proporsi 100% (10dp) menggantikan donut 160dp.
-                // Persepsi panjang lebih akurat daripada sudut/area dan tidak
-                // menduplikasi baris di bawahnya; detail tetap di baris.
-                CategoryShareStrip(
-                    slices = slices,
-                    totalExpense = totalExpense,
-                    colors = fillColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
+                // Evaluasi Rekap: pita proporsi (garis persenan) DIHAPUS — cukup
+                // baris ikon, nominal, dan persen.
                 slices.forEachIndexed { index, (category, amount) ->
                     val isOther = category == LAINNYA_LABEL
                     val percentage = if (totalExpense > 0) (amount / totalExpense).toFloat() else 0f
@@ -679,45 +666,6 @@ internal fun RekapCategoryBreakdown(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Rekap v2: pita proporsi 100% (pengganti donut). Tiap segmen = pangsa kategori
- * terhadap total pengeluaran; urutan & warna sama dengan baris di bawahnya.
- * Persepsi panjang lebih akurat daripada sudut/area (Cleveland & McGill) dan
- * pita 10dp jauh lebih hemat tinggi dibanding donut 160dp. Ringkasan dibacakan
- * sekali untuk TalkBack lewat [category_share_summary].
- */
-@Composable
-private fun CategoryShareStrip(
-    slices: List<Pair<String, Double>>,
-    totalExpense: Double,
-    colors: List<Color>,
-    modifier: Modifier = Modifier
-) {
-    if (totalExpense <= 0.0 || slices.isEmpty()) return
-    val partFormat = stringResource(R.string.category_share_part)
-    val summary = slices.joinToString(", ") { (category, amount) ->
-        partFormat.format(category, (amount / totalExpense * 100).toInt())
-    }
-    val summaryDesc = stringResource(R.string.category_share_summary, summary)
-    Row(
-        modifier = modifier
-            .height(10.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .semantics { contentDescription = summaryDesc }
-            .testTag("category_share_strip"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        slices.forEachIndexed { index, (_, amount) ->
-            Box(
-                modifier = Modifier
-                    .weight((amount / totalExpense).toFloat().coerceAtLeast(0.001f))
-                    .fillMaxHeight()
-                    .background(colors[index % colors.size])
-            )
         }
     }
 }

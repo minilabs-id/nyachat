@@ -509,8 +509,12 @@ class RekapScenarioSimulationTest {
             )
         }
         snap("08_category_breakdown")
-        // Rekap v2: donut diganti pita proporsi 100% (tetap satu ringkasan visual).
-        composeRule.onNodeWithTag("category_share_strip", useUnmergedTree = true).assertExists()
+        // Evaluasi Rekap: pita proporsi (garis persenan) dihapus — cukup baris.
+        assertTrue(
+            "pita proporsi tidak boleh ada",
+            composeRule.onAllNodesWithTag("category_share_strip", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
         val card = bounds("category_breakdown_card")
         assertInsideRoot("category_breakdown_card", card)
         // Nama kategori tidak boleh tergencet oleh kolom nominal (bug weight).
@@ -547,7 +551,11 @@ class RekapScenarioSimulationTest {
             )
         }
         snap("09_category_breakdown_many")
-        composeRule.onNodeWithTag("category_share_strip", useUnmergedTree = true).assertExists()
+        assertTrue(
+            "pita proporsi tidak boleh ada",
+            composeRule.onAllNodesWithTag("category_share_strip", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
         val card = bounds("category_breakdown_card")
         println("REKAP_METRIC breakdown_many_h=${card.height / composeRule.density.density}")
         assertInsideRoot("category_breakdown_many", card)

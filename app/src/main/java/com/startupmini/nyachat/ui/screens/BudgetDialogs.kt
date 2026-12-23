@@ -23,7 +23,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -90,7 +89,6 @@ fun BudgetStatusStrip(
     }
     val totalLimit = progressList.sumOf { it.limitAmount }
     val totalSpent = progressList.sumOf { it.spentAmount }
-    val usedFraction = if (totalLimit > 0.0) (totalSpent / totalLimit).toFloat().coerceIn(0f, 1f) else 0f
     val openLabel = stringResource(R.string.rekap_budget_strip_open)
 
     Card(
@@ -153,15 +151,8 @@ fun BudgetStatusStrip(
                     modifier = Modifier.size(22.dp)
                 )
             }
-            LinearProgressIndicator(
-                progress = { usedFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = badgeColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+            // Evaluasi Rekap: progress bar dihapus — badge sudah menyatakan
+            // status (aman / mendekati / lewat) dan teks di bawah memuat angkanya.
             Text(
                 text = stringResource(
                     R.string.rekap_budget_used,
@@ -230,34 +221,14 @@ fun BudgetSectionCard(
                             .padding(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = p.category,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(
-                                    if (p.level == BudgetLevel.EXCEEDED) {
-                                        R.string.budget_percent_exceeded
-                                    } else {
-                                        R.string.budget_percent_used
-                                    },
-                                    p.percentUsed.toInt()
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = barColor,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        Text(
+                            text = p.category,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -274,9 +245,9 @@ fun BudgetSectionCard(
                                     .background(barColor)
                             )
                         }
-                        // Evaluasi Rekap: label status ("Melebihi anggaran"/
-                        // "Mendekati batas") dihapus — persen di kanan atas sudah
-                        // menyatakan "terlampaui/terpakai" dengan warna yang sama.
+                        // Evaluasi Rekap: teks persen dihapus — bar menunjukkan
+                        // proporsi, teks ini memuat angka persisnya sekaligus
+                        // membawa status lewat warna (netral / kuning / merah).
                         Text(
                             text = stringResource(
                                 R.string.budget_spent_of_limit,
@@ -284,7 +255,13 @@ fun BudgetSectionCard(
                                 currencyFormat.format(p.limitAmount)
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (p.level == BudgetLevel.SAFE) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                barColor
+                            },
+                            fontWeight = if (p.level == BudgetLevel.SAFE) FontWeight.Normal
+                            else FontWeight.SemiBold
                         )
                     }
                 }

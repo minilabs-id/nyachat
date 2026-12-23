@@ -36,12 +36,20 @@ object WeeklyInsights {
     }
 
     /**
-     * Deret insight singkat (maks 5) untuk kartu "Insight Otomatis" di Rekap.
-     * [now] di-inject supaya deterministik di unit test.
+     * Deret insight singkat (maks 3) untuk kartu "Insight Otomatis" di Rekap.
+     * Sengaja TIDAK mengulang angka yang sudah tampil di kartu lain: rasio
+     * tabungan = kebalikan rasio pengeluaran di banner, dan kategori terboros =
+     * baris teratas kartu Pengeluaran per Kategori.
+     *
+     * [now] di-inject supaya deterministik di unit test. [includeWeeklyComparison]
+     * = false dipakai saat layar menampilkan bulan tertentu (anchor di akhir
+     * bulan itu): perbandingan "minggu ini vs minggu lalu" hanya bermakna untuk
+     * waktu nyata.
      */
     fun generateInsights(
         transactions: List<FinancialTransaction>,
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        includeWeeklyComparison: Boolean = true
     ): List<String> {
         if (transactions.isEmpty()) return emptyList()
         val insights = mutableListOf<String>()
@@ -55,62 +63,48 @@ object WeeklyInsights {
         }.timeInMillis
         val monthTxs = transactions.filter { it.timestamp in monthStart until monthEnd }
 
-        // 1) Perbandingan pengeluaran minggu ini vs minggu lalu.
-        val thisWeekStart = weekStartOf(now)
-        val lastWeekStart = Calendar.getInstance().apply {
-            timeInMillis = thisWeekStart
-            add(Calendar.DAY_OF_YEAR, -7)
-        }.timeInMillis
-        val thisWeekExpense = expenseBetween(transactions, thisWeekStart, thisWeekStart + 7 * MS_PER_DAY)
-        val lastWeekExpense = expenseBetween(transactions, lastWeekStart, lastWeekStart + 7 * MS_PER_DAY)
-        if (thisWeekExpense > 0 && lastWeekExpense > 0) {
-            val pct = percentChange(thisWeekExpense, lastWeekExpense)
-            // Audit UI/UX Rekap: kenaikan ekstrem (baseline minggu lalu kecil,
-            // mis. "naik 4739%") membingungkan dan terkesan bug — pakai kata
-            // sederhana. Penurunan tidak perlu di-cap: dengan nominal positif,
-            // persentase turun selalu di rentang (-100%, 0).
-            insights += when {
-                pct >= 1000 -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, naik tajam dibanding minggu lalu."
-                pct > 0 -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, naik $pct% dibanding minggu lalu."
-                pct < 0 -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, turun ${-pct}% dibanding minggu lalu. Pertahankan!"
-                else -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, sama dengan minggu lalu."
+        // 1) Perbandingan pengeluaran minggu ini vs minggu lalu (khusus waktu nyata).
+        if (includeWeeklyComparison) {
+            val thisWeekStart = weekStartOf(now)
+            val lastWeekStart = Calendar.getInstance().apply {
+                timeInMillis = thisWeekStart
+                add(Calendar.DAY_OF_YEAR, -7)
+            }.timeInMillis
+            val thisWeekExpense = expenseBetween(transactions, thisWeekStart, thisWeekStart + 7 * MS_PER_DAY)
+            val lastWeekExpense = expenseBetween(transactions, lastWeekStart, lastWeekStart + 7 * MS_PER_DAY)
+            if (thisWeekExpense > 0 && lastWeekExpense > 0) {
+                val pct = percentChange(thisWeekExpense, lastWeekExpense)
+                // Audit UI/UX Rekap: kenaikan ekstrem (baseline minggu lalu kecil,
+                // mis. "naik 4739%") membingungkan dan terkesan bug — pakai kata
+                // sederhana. Penurunan tidak perlu di-cap: dengan nominal positif,
+                // persentase turun selalu di rentang (-100%, 0).
+                insights += when {
+                    pct >= 1000 -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, naik tajam dibanding minggu lalu."
+                    pct > 0 -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, naik $pct% dibanding minggu lalu."
+                    pct < 0 -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, turun ${-pct}% dibanding minggu lalu. Pertahankan!"
+                    else -> "Pengeluaran minggu ini ${formatRupiah(thisWeekExpense)}, sama dengan minggu lalu."
+                }
             }
         }
 
-        val monthIncome = monthTxs.filter { it.type == Constants.TransactionTypes.INCOME }.sumOf { it.amount }
-        val monthExpense = monthTxs.filter { it.type == Constants.TransactionTypes.EXPENSE }.sumOf { it.amount }
-
-        // 2) Rasio tabungan bulan berjalan.
-        if (monthIncome > 0) {
-            val rate = ((monthIncome - monthExpense) / monthIncome * 100).roundToInt()
-            insights += "Rasio tabungan bulan ini $rate% dari pemasukan ${formatRupiah(monthIncome)}."
-        }
-
-        // 3) Kategori pengeluaran terbesar bulan berjalan.
-        val byCategory = monthTxs
+        val monthExpense = monthTxs
             .filter { it.type == Constants.TransactionTypes.EXPENSE }
-            .groupBy { it.category }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-        val top = byCategory.maxByOrNull { it.value }
-        if (top != null && monthExpense > 0) {
-            val share = (top.value / monthExpense * 100).roundToInt()
-            insights += "Kategori terboros bulan ini: ${top.key} (${formatRupiah(top.value)}, $share% dari pengeluaran)."
-        }
+            .sumOf { it.amount }
 
-        // 4) Pengeluaran tunggal terbesar bulan berjalan.
+        // 2) Pengeluaran tunggal terbesar (lingkup mengikuti layar — teks netral).
         val largest = monthTxs
             .filter { it.type == Constants.TransactionTypes.EXPENSE }
             .maxByOrNull { it.amount }
         if (largest != null) {
-            insights += "Pengeluaran terbesar bulan ini: ${largest.description} (${formatRupiah(largest.amount)})."
+            insights += "Pengeluaran terbesar: ${largest.description} (${formatRupiah(largest.amount)})."
         }
 
-        // 5) Rata-rata pengeluaran harian bulan berjalan.
+        // 3) Rata-rata pengeluaran harian.
         if (monthExpense > 0) {
-            insights += "Rata-rata pengeluaran harian bulan ini ${formatRupiah(monthExpense / dayOfMonth)}."
+            insights += "Rata-rata pengeluaran harian ${formatRupiah(monthExpense / dayOfMonth)}."
         }
 
-        return insights.take(5)
+        return insights.take(3)
     }
 
     /** Persentase perubahan (baru vs lama), dibulatkan ke integer terdekat. */

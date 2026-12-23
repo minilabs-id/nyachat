@@ -1,6 +1,7 @@
 package com.startupmini.nyachat.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,13 +17,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.startupmini.nyachat.Constants
 import com.startupmini.nyachat.R
 import com.startupmini.nyachat.ui.icons.BsExclamationTriangle
+import com.startupmini.nyachat.ui.icons.BsGraphUpArrow
+import com.startupmini.nyachat.ui.icons.BsShieldCheck
 import com.startupmini.nyachat.ui.icons.BsStars
 import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 
@@ -40,10 +48,11 @@ import com.startupmini.nyachat.ui.theme.LocalSemanticColors
 // (TASK-1.2.3) tanpa perubahan behavior.
 
 /**
- * Kartu gabungan (audit UI/UX P1.3): insight lokal mingguan + dua aksi AI
- * (laporan bulanan & audit finansial) dalam satu kartu di bawah riwayat.
- * Tombol full-width disusun vertikal — aman di layar 360dp & font scale besar.
- * Saat loading label teks TETAP tampil + spinner kecil di depan (tidak diganti).
+ * Kartu insight lokal + satu pintu masuk laporan AI. Insight hanya berisi
+ * informasi yang tidak sudah tampil di kartu lain (pengeluaran terbesar,
+ * rata-rata harian, dan — untuk waktu nyata — perbandingan mingguan).
+ * Tombol "Analisis AI" membuka pilihan laporan (bulanan / audit keuangan).
+ * Saat loading label tetap tampil + spinner kecil di depan (tidak diganti).
  */
 @Composable
 fun InsightsAiCard(
@@ -143,58 +152,41 @@ fun InsightsAiCard(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onGenerateMonthly,
-                    enabled = !isMonthlyLoading,
-                    shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("ai_monthly_button")
-                ) {
-                    if (isMonthlyLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(
-                        stringResource(R.string.rekap_monthly_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        // B-L: maxLines tanpa overflow memotong teks mendadak.
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
+            // Rekap v4: dua tombol AI full-width diganti SATU tombol "Analisis AI"
+            // yang membuka pilihan laporan (bulanan / audit keuangan) — satu pintu
+            // masuk, kartu lebih ringkas.
+            val busy = isAuditLoading || isMonthlyLoading
+            var menuOpen by remember { mutableStateOf(false) }
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Button(
-                    onClick = onGenerateAudit,
+                    onClick = { menuOpen = true },
                     // B-M24: AiBlue FIXED cuma ~3.4:1 di dark mode — pakai
                     // aiAccent mode-aware + content aiOnContainer (AA di dua mode).
                     colors = ButtonDefaults.buttonColors(
                         containerColor = semantic.aiAccent,
                         contentColor = semantic.aiOnContainer
                     ),
-                    enabled = !isAuditLoading,
+                    enabled = !busy,
                     shape = RoundedCornerShape(Constants.Ui.CORNER_M.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .testTag("ai_audit_button")
+                        .testTag("ai_analyze_button")
                 ) {
-                    if (isAuditLoading) {
+                    if (busy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             // Token semantik LocalContentColor — spinner selalu
                             // mengikuti warna konten tombol (putih di kedua mode).
                             color = LocalContentColor.current,
                             strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(
+                            imageVector = BsStars,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -205,6 +197,33 @@ fun InsightsAiCard(
                         // B-L: maxLines tanpa overflow memotong teks mendadak.
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rekap_monthly_action)) },
+                        leadingIcon = { Icon(BsGraphUpArrow, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onGenerateMonthly()
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_monthly_button")
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rekap_ai_audit_action)) },
+                        leadingIcon = { Icon(BsShieldCheck, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onGenerateAudit()
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_audit_button")
                     )
                 }
             }

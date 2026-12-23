@@ -320,7 +320,8 @@ class RekapScenarioSimulationTest {
 
     @Test
     fun `simulasi rekap penuh bagian kategori dan insight`() {
-        setFullRekap(initialIndex = 2)
+        // Urutan item kini: 0 banner, 1 anggaran, 2 berulang, 3 kategori, 4 riwayat.
+        setFullRekap(initialIndex = 3)
         snap("02_full_categories")
         composeRule.onNodeWithTag("category_breakdown_card").assertIsDisplayed()
         assertInsideRoot("category_breakdown", bounds("category_breakdown_card"))
@@ -630,6 +631,7 @@ class RekapScenarioSimulationTest {
             RekapFilterHeader(
                 bannerVisible = false, balance = 4_250_000.0,
                 balanceColor = MaterialTheme.colorScheme.primary, currencyFormat = fmt,
+                balanceLabel = "Saldo bulan ini",
                 selectedFilterTab = tab, onTabSelected = { tab = it },
                 selectedCategory = "Kesehatan & Skincare", onClearCategory = { clearedCategory++ },
                 searchQuery = query, onSearchQueryChange = { query = it }
@@ -752,19 +754,23 @@ class RekapScenarioSimulationTest {
         composeRule.onNodeWithText(Constants.Categories.FOOD, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Uang jajan mingguan anak dengan nama panjang sekali", useUnmergedTree = true)
             .assertIsDisplayed()
-        // Evaluasi Rekap: label status dihapus — persen "terlampaui/terpakai"
-        // sudah membawa status yang sama dengan warna bar.
-        assertTrue(
-            composeRule.onAllNodesWithText(
-                ctx.getString(R.string.budget_percent_exceeded, 106),
-                useUnmergedTree = true
-            ).fetchSemanticsNodes().isNotEmpty()
+        // Evaluasi Rekap: teks persen dihapus — angka persis + status warna ada di
+        // teks "Rp X dari Rp Y".
+        val exceededText = ctx.getString(
+            R.string.budget_spent_of_limit, fmt.format(320_000.0), fmt.format(300_000.0)
         )
         assertTrue(
-            composeRule.onAllNodesWithText(
-                ctx.getString(R.string.budget_percent_used, 83),
-                useUnmergedTree = true
-            ).fetchSemanticsNodes().isNotEmpty()
+            "teks anggaran terlampaui tampil",
+            composeRule.onAllNodesWithText(exceededText, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        val warningText = ctx.getString(
+            R.string.budget_spent_of_limit, fmt.format(1_250_000.0), fmt.format(1_500_000.0)
+        )
+        assertTrue(
+            "teks anggaran mendekati batas tampil",
+            composeRule.onAllNodesWithText(warningText, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
         )
         assertTrue(
             composeRule.onAllNodesWithText(str(R.string.recurring_status_inactive), useUnmergedTree = true)
@@ -776,16 +782,18 @@ class RekapScenarioSimulationTest {
 
     @Test
     fun `simulasi kartu insight AI offline dengan daftar insight`() {
+        var monthlyClicks = 0
+        var auditClicks = 0
         setScene {
             InsightsAiCard(
                 insights = listOf(
-                    "Pengeluaran terbesar bulan ini ada di Hiburan & Belanja.",
-                    "Sisa saldo masih positif; anggaran Makanan sudah terlampaui."
+                    "Pengeluaran terbesar: Nonton dan makan malam (Rp 1.100.000).",
+                    "Rata-rata pengeluaran harian Rp 137.097."
                 ),
                 isAuditLoading = false,
-                onGenerateAudit = {},
+                onGenerateAudit = { auditClicks++ },
                 isMonthlyLoading = false,
-                onGenerateMonthly = {},
+                onGenerateMonthly = { monthlyClicks++ },
                 isOffline = true
             )
         }
@@ -794,10 +802,26 @@ class RekapScenarioSimulationTest {
         assertInsideRoot("ai_card", card)
         println("REKAP_METRIC ai_card_h=${card.height / composeRule.density.density}")
         composeRule.onNodeWithText(str(R.string.ux_ai_offline_notice), useUnmergedTree = true).assertIsDisplayed()
+        // Satu pintu masuk: tombol "Analisis AI" >= 48dp.
+        val analyze = bounds("ai_analyze_button")
+        assertTrue("tombol analisis AI >=48dp", analyze.height >= px(48f) - 0.5f)
+        // Ketuk → menu pilihan laporan (bulanan / audit keuangan).
+        composeRule.onNodeWithTag("ai_analyze_button").performClick()
+        composeRule.waitForIdle()
         val audit = bounds("ai_audit_button")
         val monthly = bounds("ai_monthly_button")
-        assertTrue("tombol audit >=48dp", audit.height >= px(48f) - 0.5f)
-        assertTrue("tombol bulanan >=48dp", monthly.height >= px(48f) - 0.5f)
+        assertTrue("item audit >=48dp", audit.height >= px(48f) - 0.5f)
+        assertTrue("item bulanan >=48dp", monthly.height >= px(48f) - 0.5f)
+        snap("15b_ai_menu_open")
+        composeRule.onNodeWithTag("ai_audit_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, auditClicks)
+        assertEquals(0, monthlyClicks)
+        composeRule.onNodeWithTag("ai_analyze_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ai_monthly_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, monthlyClicks)
     }
 
     // ── 16. Full screen dark riwayat ───────────────────────────────────────
@@ -924,6 +948,10 @@ class RekapScenarioSimulationTest {
                 .fetchSemanticsNodes().isEmpty()
         )
         // Pemasukan: buka lagi, cek judul + transaksi gaji.
+        // ("Buka di riwayat" menggulir daftar ke header riwayat — kembali ke banner dulu.)
+        composeRule.onNodeWithTag("rekap_list")
+            .performScrollToNode(hasTestTag("balance_detail_income"))
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("balance_detail_income").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Gaji bulanan", useUnmergedTree = true).assertIsDisplayed()
@@ -948,7 +976,7 @@ class RekapScenarioSimulationTest {
     @Test
     fun `simulasi detail dari kategori pengeluaran dan filter riwayat`() {
         val state = RekapScreenState().apply { selectedMonth = 2025 to 3 }
-        setFullRekap(state = state, initialIndex = 2)
+        setFullRekap(state = state, initialIndex = 3)
         composeRule.onNodeWithTag("category_row_${Constants.Categories.GROCERIES}").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()
@@ -970,6 +998,8 @@ class RekapScenarioSimulationTest {
             composeRule.onAllNodesWithTag("rekap_detail_overlay", useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty()
         )
+        // "Buka di riwayat": gulir ke header riwayat + chip filter kategori tampil.
+        composeRule.onNodeWithTag("rekap_category_filter_chip").assertIsDisplayed()
     }
 
     // ── 23. Drill-down detail dari bulan pada tren ─────────────────────────
@@ -979,9 +1009,11 @@ class RekapScenarioSimulationTest {
         val state = RekapScreenState().apply { selectedMonth = 2025 to 3 }
         setFullRekap(state = state)
         // Rekap v2: tren 6 bulan ada di bagian "Wawasan" setelah riwayat.
+        // Gulir sampai kartu tren tidak tertutup FAB (dekat dasar layar).
         composeRule.onNodeWithTag("rekap_list")
-            .performScrollToNode(hasTestTag("multi_month_trend_card"))
+            .performScrollToNode(hasTestTag("ai_insights_card"))
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("trend_month_2025_3").assertIsDisplayed()
         composeRule.onNodeWithTag("trend_month_2025_3").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rekap_detail_overlay").assertIsDisplayed()

@@ -58,6 +58,7 @@ import com.startupmini.nyachat.R
 import com.startupmini.nyachat.data.analytics.BudgetAnalytics
 import com.startupmini.nyachat.data.analytics.MonthlyAnalytics
 import com.startupmini.nyachat.data.analytics.MultiMonthTrendAnalytics
+import com.startupmini.nyachat.data.analytics.WeeklyInsights
 import com.startupmini.nyachat.data.local.CategoryBudget
 import com.startupmini.nyachat.data.local.FinancialTransaction
 import com.startupmini.nyachat.data.local.RecurringRule
@@ -267,6 +268,9 @@ fun RekapScreen(
             .toList()
             .sortedByDescending { it.second }
     }
+    // Indeks sticky header riwayat di LazyColumn: banner(0), anggaran(1),
+    // berulang(2), kategori(3 — hanya bila ada), lalu header riwayat.
+    val historyHeaderIndex = if (categoryTotals.isNotEmpty()) 4 else 3
 
     // FASE 3.3: tren 6 bulan berakhir di bulan terpilih (atau bulan berjalan bila
     // filter "Semua"). Dihitung sekali per perubahan transaksi/bulan terpilih.
@@ -282,6 +286,19 @@ fun RekapScreen(
         MultiMonthTrendAnalytics.lastMonths(
             transactions = transactions,
             now = trendAnchor ?: System.currentTimeMillis()
+        )
+    }
+
+    // Lingkup konsisten: saat bulan tertentu dipilih, insight lokal dihitung
+    // untuk bulan itu (anchor = akhir bulan, tanpa perbandingan mingguan).
+    // Mode "Semua bulan" memakai insight real-time dari ViewModel.
+    val scopedInsights = remember(insights, transactions, state.selectedMonth) {
+        val month = state.selectedMonth
+        if (month == null) insights
+        else WeeklyInsights.generateInsights(
+            transactions = transactions,
+            now = endOfMonthMillis(month.first, month.second),
+            includeWeeklyComparison = false
         )
     }
 
@@ -321,6 +338,7 @@ fun RekapScreen(
     // ── Evaluasi Rekap: panel detail drill-down (saldo/pemasukan/pengeluaran/
     // kategori/bulan tren semuanya bisa diketuk untuk melihat transaksinya). ──
     var detail by remember { mutableStateOf<RekapDetailData?>(null) }
+    val scrollScope = rememberCoroutineScope()
     val periodText = monthLabel ?: stringResource(R.string.rekap_month_all)
     // Rekap v2: judul saldo menyebut lingkup sebenarnya (bulan ini vs semua
     // bulan) supaya angka besar tidak disalahartikan sebagai saldo total.
@@ -335,7 +353,8 @@ fun RekapScreen(
     } else {
         stringResource(R.string.rekap_budget_strip_title_current)
     }
-    val detailBalanceTitle = stringResource(R.string.balance_title)
+    // Judul detail saldo memakai lingkup yang sama dengan banner & chip.
+    val detailBalanceTitle = scopeTitle
     val detailIncomeTitle = stringResource(R.string.income_label)
     val detailExpenseTitle = stringResource(R.string.expense_label)
     val detailNetLabel = stringResource(R.string.rekap_detail_net)
@@ -462,6 +481,33 @@ fun RekapScreen(
                 }
             }
 
+            // 2b. Transaksi berulang — komitmen bulanan, sejajar dengan Anggaran
+            // (bukan bagian "Wawasan" yang kini murni analitik: tren + insight).
+            item(key = "recurring_section") {
+                Column {
+                    CollapsibleSectionHeader(
+                        title = stringResource(R.string.rekap_recurring_section_title),
+                        expanded = recurringSectionExpanded,
+                        onToggle = { recurringSectionExpanded = !recurringSectionExpanded }
+                    )
+                    if (recurringSectionExpanded) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        RecurringSectionCard(
+                            rules = recurringRules,
+                            currencyFormat = currencyFormat,
+                            onAddRule = {
+                                recurringEditCloudId = null
+                                recurringDialogOpen = true
+                            },
+                            onEditRule = { cloudId ->
+                                recurringEditCloudId = cloudId
+                                recurringDialogOpen = true
+                            }
+                        )
+                    }
+                }
+            }
+
             // 3. Category Breakdown Section (Visual Analytics)
             if (categoryTotals.isNotEmpty()) {
                 item(key = "category_breakdown") {
@@ -494,30 +540,17 @@ fun RekapScreen(
                 }
             }
 
-            // 4. Judul riwayat — bagian alur normal, tidak ikut sticky.
-            // Tombol "Tambah" di sini dihapus (duplikat FAB); cukup satu aksi
-            // tambah yang selalu terlihat di kanan bawah.
-            item(key = "history_title") {
-                Text(
-                    text = stringResource(R.string.rekap_history_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // 3b. Header filter — sticky agar filter selalu terjangkau saat
+            // 4. Header filter — sticky agar filter selalu terjangkau saat
             // men-scroll riwayat panjang (audit P1.3 + evaluasi Rekap: header
-            // dirampingkan, pencarian dilipat di balik ikon).
+            // dirampingkan, pencarian dilipat di balik ikon). Judul section
+            // "Riwayat Transaksi" dihapus — daftar transaksi di bawahnya jelas.
             stickyHeader(key = "rekap_history_header") {
                 RekapFilterHeader(
                     bannerVisible = bannerVisible,
                     balance = balance,
                     balanceColor = balanceColor,
                     currencyFormat = currencyFormat,
+                    balanceLabel = scopeTitle,
                     selectedFilterTab = state.selectedFilterTab,
                     onTabSelected = { state.selectedFilterTab = it },
                     selectedCategory = state.selectedCategory,
@@ -574,19 +607,8 @@ fun RekapScreen(
                 }
             }
 
-            // 5. Wawasan & pengaturan sekunder (progressive disclosure): tren
-            // 6 bulan, insight AI, transaksi berulang. Diletakkan SETELAH
-            // riwayat supaya tugas harian (cari/catat/verifikasi transaksi)
-            // selalu lebih dekat daripada analitik reflektif.
-            item(key = "insights_section_header") {
-                Text(
-                    text = stringResource(R.string.rekap_insights_section_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            // 5. Analitik reflektif (setelah riwayat): tren 6 bulan + insight AI.
+            // Tanpa heading section — tiap kartu sudah berjudul sendiri.
             if (trendPoints.any { it.income > 0.0 || it.expense > 0.0 }) {
                 item(key = "multi_month_trend") {
                     MultiMonthTrendCard(
@@ -617,37 +639,13 @@ fun RekapScreen(
             }
             item(key = "ai_insights_card") {
                 InsightsAiCard(
-                    insights = insights,
+                    insights = scopedInsights,
                     isAuditLoading = isAuditLoading,
                     onGenerateAudit = onGenerateAudit,
                     isMonthlyLoading = isMonthlyLoading,
                     onGenerateMonthly = onGenerateMonthly,
                     isOffline = isAiOffline
                 )
-            }
-            item(key = "recurring_section") {
-                Column {
-                    CollapsibleSectionHeader(
-                        title = stringResource(R.string.rekap_recurring_section_title),
-                        expanded = recurringSectionExpanded,
-                        onToggle = { recurringSectionExpanded = !recurringSectionExpanded }
-                    )
-                    if (recurringSectionExpanded) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        RecurringSectionCard(
-                            rules = recurringRules,
-                            currencyFormat = currencyFormat,
-                            onAddRule = {
-                                recurringEditCloudId = null
-                                recurringDialogOpen = true
-                            },
-                            onEditRule = { cloudId ->
-                                recurringEditCloudId = cloudId
-                                recurringDialogOpen = true
-                            }
-                        )
-                    }
-                }
             }
 
         }
@@ -735,11 +733,14 @@ fun RekapScreen(
                 onApplyFilter = {
                     state.selectedCategory = d.filterCategory
                     d.filterTypeTab?.let { state.selectedFilterTab = it }
-                    d.filterMonth?.let {
-                        state.selectedMonth = it
+                    if (d.filterCategory != null || d.filterMonth != null) {
                         state.searchQuery = ""
                     }
+                    d.filterMonth?.let { state.selectedMonth = it }
                     detail = null
+                    // "Buka di riwayat": bawa pengguna langsung ke header riwayat
+                    // yang daftarnya sudah terfilter.
+                    scrollScope.launch { listState.scrollToItem(historyHeaderIndex) }
                 }
             )
         }
@@ -1067,3 +1068,16 @@ private fun stepMonth(current: Pair<Int, Int>?, currentMonth: Pair<Int, Int>, de
         (next.first == currentMonth.first && next.second > currentMonth.second)
     return if (beyondCurrent) currentMonth else next
 }
+
+/**
+ * Anchor untuk insight lingkup bulanan: hari terakhir [month] pukul 12:00.
+ * Dipakai agar "pengeluaran terbesar" & "rata-rata harian" dihitung untuk
+ * bulan yang sedang dilihat, bukan bulan berjalan.
+ */
+private fun endOfMonthMillis(year: Int, month: Int): Long =
+    Calendar.getInstance().apply {
+        clear()
+        set(year, month - 1, 1, 12, 0, 0)
+        add(Calendar.MONTH, 1)
+        add(Calendar.DAY_OF_YEAR, -1)
+    }.timeInMillis

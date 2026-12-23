@@ -61,7 +61,7 @@ class WeeklyInsightsTest {
     }
 
     @Test
-    fun skenarioLengkapMenghasilkanLimaInsight() {
+    fun skenarioLengkapMenghasilkanTigaInsight() {
         val txs = listOf(
             FinancialTransaction( // pemasukan awal bulan
                 type = Constants.TransactionTypes.INCOME,
@@ -75,27 +75,52 @@ class WeeklyInsightsTest {
         )
         val insights = WeeklyInsights.generateInsights(txs, now)
 
-        assertEquals(5, insights.size)
+        assertEquals(3, insights.size)
         // Minggu ini 250rb vs minggu lalu 100rb → naik 150%.
         assertTrue(insights[0].contains("naik 150%"))
-        // Tabungan (5jt - 350rb, termasuk pengeluaran 8 Juli) / 5jt = 93%.
-        assertTrue(insights[1].contains("93%"))
-        assertTrue(insights[1].contains("Rp 5.000.000"))
-        // Kategori terboros = Makanan (200rb + 100rb = 300rb dari 350rb = 86%).
-        assertTrue(insights[2].contains(Constants.Categories.FOOD))
-        assertTrue(insights[2].contains("86%"))
         // Pengeluaran terbesar.
-        assertTrue(insights[3].contains("nasi padang"))
-        assertTrue(insights[3].contains("Rp 200.000"))
+        assertTrue(insights[1].contains("nasi padang"))
+        assertTrue(insights[1].contains("Rp 200.000"))
         // Rata-rata harian = 350rb / 15 hari = 23.333.
-        assertTrue(insights[4].contains("Rp 23.333"))
+        assertTrue(insights[2].contains("Rp 23.333"))
     }
 
+    // Dedup: rasio tabungan (kebalikan rasio di banner) & kategori terboros
+    // (baris teratas kartu Pengeluaran per Kategori) tidak boleh muncul lagi.
     @Test
-    fun tanpaPemasukanTidakAdaInsightRasioTabungan() {
-        val txs = listOf(expense(50_000.0, at(2026, 7, 14)))
+    fun tidakMengulangAngkaYangSudahTampilDiKartuLain() {
+        val txs = listOf(
+            FinancialTransaction(
+                type = Constants.TransactionTypes.INCOME,
+                category = Constants.Categories.SALARY,
+                amount = 5_000_000.0, description = "gaji", loggedBy = "Istri",
+                timestamp = at(2026, 7, 1)
+            ),
+            expense(200_000.0, at(2026, 7, 14), desc = "nasi padang")
+        )
         val insights = WeeklyInsights.generateInsights(txs, now)
         assertTrue(insights.none { it.startsWith("Rasio tabungan") })
+        assertTrue(insights.none { it.startsWith("Kategori terboros") })
+    }
+
+    // Saat Rekap menampilkan bulan tertentu, perbandingan mingguan dimatikan
+    // (anchor = akhir bulan itu): tersisa insight yang memang lingkup bulanan.
+    @Test
+    fun modeBulananTanpaPerbandinganMingguan() {
+        val txs = listOf(
+            expense(200_000.0, at(2026, 7, 14), desc = "nasi padang"),
+            expense(100_000.0, at(2026, 7, 8)),
+            expense(500_000.0, at(2026, 6, 20), desc = "bulan lalu") // di luar Juli
+        )
+        val insights = WeeklyInsights.generateInsights(
+            transactions = txs,
+            now = at(2026, 7, 31),
+            includeWeeklyComparison = false
+        )
+        assertEquals(2, insights.size)
+        assertTrue(insights[0].startsWith("Pengeluaran terbesar: nasi padang"))
+        // 300rb / 31 hari = 9.677
+        assertTrue(insights[1].contains("Rp 9.677"))
     }
 
     @Test

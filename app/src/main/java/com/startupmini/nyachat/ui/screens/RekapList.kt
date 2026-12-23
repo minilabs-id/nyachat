@@ -195,7 +195,10 @@ internal fun RekapFilterHeader(
     selectedCategory: String?,
     onClearCategory: () -> Unit,
     searchQuery: String = "",
-    onSearchQueryChange: (String) -> Unit = {}
+    onSearchQueryChange: (String) -> Unit = {},
+    // Rekap v4: label chip mengikuti lingkup yang sama dengan banner
+    // ("Saldo bulan ini" / "Saldo semua bulan") — bukan "Total Saldo" statis.
+    balanceLabel: String = ""
 ) {
     // Pencarian dilipat di balik ikon agar header sticky ringkas; otomatis
     // terbuka bila query sudah terisi (restore state / hasil pencarian).
@@ -237,7 +240,7 @@ internal fun RekapFilterHeader(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = stringResource(R.string.balance_title),
+                            text = balanceLabel.ifBlank { stringResource(R.string.balance_title) },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

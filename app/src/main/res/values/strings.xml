@@ -47,7 +47,7 @@
     <string name="rekap_detail_close">Tutup detail</string>
     <string name="rekap_detail_count">%1$d transaksi</string>
     <string name="rekap_detail_empty">Tidak ada transaksi pada periode ini.</string>
-    <string name="rekap_detail_filter">Filter riwayat</string>
+    <string name="rekap_detail_filter">Buka di riwayat</string>
     <string name="rekap_detail_open">Lihat detail</string>
     <string name="rekap_detail_total_income">Total pemasukan</string>
     <string name="rekap_detail_total_expense">Total pengeluaran</string>
@@ -125,11 +125,10 @@
 
     <!-- Rekap -->
     <string name="rekap_insights_title">Insight Otomatis</string>
-    <string name="rekap_ai_action">Evaluasi</string>
-    <string name="rekap_monthly_action">Bulanan</string>
+    <string name="rekap_ai_action">Analisis AI</string>
+    <string name="rekap_monthly_action">Laporan Bulanan</string>
+    <string name="rekap_ai_audit_action">Audit Keuangan</string>
     <string name="rekap_category_header">Pengeluaran per Kategori</string>
-    <string name="rekap_insights_section_title">Wawasan</string>
-    <string name="rekap_history_header">Riwayat Transaksi</string>
     <string name="rekap_add">Tambah</string>
     <string name="filter_all">Semua</string>
     <string name="filter_expense">Pengeluaran</string>
@@ -595,12 +594,9 @@
     <string name="rekap_trend_title">Tren 6 Bulan</string>
     <string name="rekap_trend_income">Pemasukan</string>
     <string name="rekap_trend_expense">Pengeluaran</string>
-    <string name="rekap_trend_caption">Batang atas = pemasukan, batang bawah = pengeluaran</string>
     <!-- FASE 3.1: anggaran bulanan per kategori -->
     <string name="budget_action_add">Atur Anggaran</string>
     <string name="budget_empty_hint">Belum ada anggaran. Tetapkan batas pengeluaran per kategori agar lebih terkendali.</string>
-    <string name="budget_percent_used">%1$d%% terpakai</string>
-    <string name="budget_percent_exceeded">%1$d%% terlampaui</string>
     <string name="budget_spent_of_limit">%1$s dari %2$s</string>
     <string name="budget_dialog_title_add">Tambah Anggaran</string>
     <string name="budget_dialog_title_edit">Ubah Anggaran</string>

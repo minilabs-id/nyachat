@@ -48,6 +48,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Semua bulan" agar tidak kembar dengan tab jenis "Semua". Palet kategori
   light/dark dicelupkan ke tone earthy-sage yang lebih nyaman di mata (tetap
   AA ≥4.5:1 di atas tint).
+- **Rekap v4 — palet tenang, ikon Bootstrap, tren 2 garis, anti-redundan:**
+  palet kategori disederhanakan jadi 5 hue kromatik mengalir (dingin → hangat,
+  ±45°) + 1 netral untuk "Lainnya" — tinta AA (light 5.35:1, dark 6.4:1) dan
+  lebih nyaman di mata. Semua ikon layar Rekap memakai Bootstrap Icons 1.13.2
+  (ImageVector lokal, generator `build/gen-bs-icons.cjs`) tanpa bingkai dan
+  diperbesar. Pengeluaran per kategori: baris ikon + nama + nominal + persen
+  (Top-5 + Lainnya), garis progres & pita proporsi dihapus. Tren 6 bulan jadi
+  grafik 2 garis (pemasukan/pengeluaran). Duplikasi dihapus: petunjuk "ketuk…",
+  bar rasio di banner (teks rasio tetap), subjudul kartu AI, header ganda di
+  kartu anggaran/berulang, label status anggaran, dan gesture swipe transaksi.
+- **Rekap v5 — lingkup konsisten, insight ringkas, satu pintu AI:**
+  insight lokal kini mengikuti bulan terpilih (anchor akhir bulan, tanpa
+  perbandingan mingguan); chip saldo & judul detail saldo memakai label
+  lingkup yang sama dengan banner ("Saldo bulan ini"/"Saldo semua bulan").
+  Insight tidak lagi mengulang angka banner/kategori (rasio tabungan &
+  kategori terboros dihapus) — tersisa pengeluaran terbesar, rata-rata harian,
+  dan perbandingan mingguan. Dua tombol AI diganti satu tombol "Analisis AI"
+  dengan menu Laporan Bulanan / Audit Keuangan. Strip anggaran tanpa progress
+  bar; baris anggaran tanpa teks persen (teks fraksi berwarna status).
+  Transaksi Berulang dipindah dekat Anggaran; heading "Wawasan" dan "Riwayat
+  Transaksi" dihapus; "Filter riwayat" jadi "Buka di riwayat" yang menggulir
+  ke header riwayat terfilter.
 
 ## [Unreleased] - 2026-12-03 (r1.7.6 — updater in-app menunjuk repo rilis yang benar)
 

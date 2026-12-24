@@ -63,7 +63,11 @@ object GitHubUpdateChecker {
         "api.github.com",
         "github.com",
         "objects.githubusercontent.com",
-        "github-releases.githubusercontent.com"
+        "github-releases.githubusercontent.com",
+        // r1.7.8: GitHub kini mengalihkan aset rilis dari github.com ke
+        // release-assets.githubusercontent.com (bukan Objects lagi). Tanpa host
+        // ini, unduhan update in-app ditolak allowlist setelah hop redirect.
+        "release-assets.githubusercontent.com"
     )
     private const val MAX_REDIRECTS = 5
 

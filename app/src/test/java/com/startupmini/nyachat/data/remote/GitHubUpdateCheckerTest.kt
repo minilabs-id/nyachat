@@ -54,4 +54,29 @@ class GitHubUpdateCheckerTest {
         assertFalse(GitHubUpdateChecker.isNewer("1.0.0", "bukan-version"))
         assertFalse(GitHubUpdateChecker.isNewer("", "1.0.0"))
     }
+
+    // r1.7.8: redirect aset rilis GitHub berakhir di release-assets.githubusercontent.com
+    // (sebelumnya objects.githubusercontent.com). Keduanya wajib diterima agar
+    // unduhan update in-app tidak ditolak allowlist di hop redirect.
+    @Test
+    fun `host redirect aset rilis GitHub diizinkan`() {
+        assertTrue(GitHubUpdateChecker.isAllowedApkUrl(
+            "https://github.com/minilabs-id/nyachat/releases/download/r1.7.7/app-github-release.apk"
+        ))
+        assertTrue(GitHubUpdateChecker.isAllowedApkUrl(
+            "https://release-assets.githubusercontent.com/github-production-release-asset/1/2?x=1"
+        ))
+        assertTrue(GitHubUpdateChecker.isAllowedApkUrl(
+            "https://objects.githubusercontent.com/github-production-release-asset/1/2"
+        ))
+    }
+
+    @Test
+    fun `host non-GitHub atau bukan HTTPS ditolak`() {
+        assertFalse(GitHubUpdateChecker.isAllowedApkUrl("http://github.com/x/app.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkUrl("https://evil.example/app-release.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkUrl("https://github.com.evil.example/app.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkUrl("https://user@github.com/app.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkUrl("bukan url"))
+    }
 }

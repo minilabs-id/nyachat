@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-24 (r1.7.8 — unduhan update in-app mengikuti host redirect GitHub baru)
+
+- **Perbaikan update in-app:** GitHub kini mengalihkan unduhan aset rilis dari
+  `github.com` ke `release-assets.githubusercontent.com` (bukan lagi
+  `objects.githubusercontent.com`). Allowlist host di `GitHubUpdateChecker`
+  ditambah host tersebut sehingga tombol unduh update di dalam aplikasi tidak
+  lagi ditolak ("URL unduhan tidak diizinkan") setelah redirect. Verifikasi
+  tanda tangan APK (fail-closed) tidak berubah. Versi dinaikkan ke `r1.7.8`
+  (versionCode 44).
+
 ## [Unreleased] - 2026-12-03 (r1.7.7 — bubble & metadata chat lebih ringkas)
 
 - **Bubble chat ringkas & tertata:** padding 10/6, sudut 16dp, header hanya

@@ -1,7 +1,7 @@
 # 💬 Nyachat
 
 [![Build APK](https://github.com/minilabs-id/nyachat/actions/workflows/build-apk.yml/badge.svg)](https://github.com/minilabs-id/nyachat/actions/workflows/build-apk.yml)
-![Versi](https://img.shields.io/badge/versi-r1.7.7-brightgreen)
+![Versi](https://img.shields.io/badge/versi-r1.7.8-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Android%207.0%2B-blue)
 
 **Nyachat** adalah aplikasi Android pencatat keuangan keluarga/kelompok yang bekerja lewat **percakapan chat** — seperti WhatsApp, tapi otomatis mencatat uang.
@@ -30,7 +30,7 @@ AI mendeteksi transaksi, nominal, dan kategorinya dari obrolan sehari-hari — l
 
 Unduh APK terbaru dari **GitHub Releases**:
 
-**⬇️ [Nyachat r1.7.7 — Download](https://github.com/minilabs-id/nyachat/releases/latest)**
+**⬇️ [Nyachat r1.7.8 — Download](https://github.com/minilabs-id/nyachat/releases/latest)**
 
 1. Unduh `app-debug.apk` (atau `app-release.apk`) di HP.
 2. Buka file → izinkan **"Instal dari sumber tidak dikenal"**.
